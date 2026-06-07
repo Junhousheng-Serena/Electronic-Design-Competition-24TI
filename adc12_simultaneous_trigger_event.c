@@ -60,6 +60,12 @@ int main(void)
 
     SYSCFG_DL_init();
 
+    /*
+     * TODO: syscfg 生成的定时器配置 .startTimer = DL_TIMER_STOP，
+     * 需要手动启动。DMA 无独立电源控制，始终可用。
+     */
+    DL_TimerA_startCounter(TIMER_0_INST);
+
     /* 配置 DMA 源地址（ADC 结果寄存器）和目标地址（缓冲区） */
     DL_DMA_setSrcAddr(DMA, DMA_CH0_CHAN_ID,
         (uint32_t)DL_ADC12_getMemResultAddress(ADC12_0_INST, ADC12_0_ADCMEM_0));
@@ -90,8 +96,8 @@ int main(void)
         }
 
         /* 打印前几个采样，方便验证 */
-        for (int i = 0; i < 8; i++) {
-            sprintf(buf, "%5u  %5u\r\n", gADC0Buf[i], gADC1Buf[i]);
+        for (int i = 0; i < 1024; i++) {
+            sprintf(buf, "%5u,%5u\r\n", gADC0Buf[i], gADC1Buf[i]);
             UART_putString(buf);
         }
         UART_putString("---\r\n");
