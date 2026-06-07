@@ -33,14 +33,18 @@
 #include "ti_msp_dl_config.h"
 #include <stdio.h>
 
-#define APP_ADC12_0_READY (0x01)
-#define APP_ADC12_1_READY (0x02)
+#define ADC_BUF_SIZE 1024
 
-/* ADC采集完成标志: 0=采集中, 1=采集完成 */
+/*
+ * DMA 搬运缓冲区：定时器每 0.5us 触发一次 ADC 转换
+ * 转换完成 → ADC 硬件触发 DMA → DMA 搬运一个 half-word 到缓冲区
+ * 搬满 1024 个采样后触发 DMA_DONE 中断
+ */
+uint16_t gADC0Buf[ADC_BUF_SIZE];
+uint16_t gADC1Buf[ADC_BUF_SIZE];
+
+/* 采集完成标志: bit0=ADC0 DMA完成, bit1=ADC1 DMA完成 */
 volatile uint8_t gADCDone;
-
-/* 内部状态，记录两路ADC完成情况 */
-volatile uint8_t gADCStat;
 
 /* 通过UART阻塞发送字符串 */
 static void UART_putString(const char *str)
@@ -52,63 +56,67 @@ static void UART_putString(const char *str)
 
 int main(void)
 {
-    uint32_t adc0Res;
-    uint32_t adc1Res;
     char buf[48];
 
     SYSCFG_DL_init();
 
+    /* 配置 DMA 源地址（ADC 结果寄存器）和目标地址（缓冲区） */
+    DL_DMA_setSrcAddr(DMA, DMA_CH0_CHAN_ID,
+        (uint32_t)DL_ADC12_getMemResultAddress(ADC12_0_INST, ADC12_0_ADCMEM_0));
+    DL_DMA_setDestAddr(DMA, DMA_CH0_CHAN_ID, (uint32_t)gADC0Buf);
+
+    DL_DMA_setSrcAddr(DMA, DMA_CH1_CHAN_ID,
+        (uint32_t)DL_ADC12_getMemResultAddress(ADC12_1_INST, ADC12_1_ADCMEM_0));
+    DL_DMA_setDestAddr(DMA, DMA_CH1_CHAN_ID, (uint32_t)gADC1Buf);
+
+    /* 使能 ADC DMA 转换完成后中断 (DMA_DONE) */
     NVIC_EnableIRQ(ADC12_0_INST_INT_IRQN);
     NVIC_EnableIRQ(ADC12_1_INST_INT_IRQN);
 
-    UART_putString("=== ADC Simultaneous Sampling ===\r\n");
+    UART_putString("=== ADC DMA 2Msps Sync Sampling ===\r\n");
     UART_putString("ADC0(PA25)  ADC1(PA17)\r\n");
-    UART_putString("-------------------------\r\n");
+    UART_putString("-----------------------------\r\n");
 
-    /* 首次触发 */
     gADCDone = 0;
-    gADCStat = 0;
-    DL_TimerG_setTimerCount(TIMER_0_INST, TIMER_0_INST_LOAD_VALUE);
-    DL_TimerG_startCounter(TIMER_0_INST);
+
+    /* 使能 DMA 通道，开始搬运。定时器和 ADC 均由 SYSCFG_DL_init 启动 */
+    DL_DMA_enableChannel(DMA, DMA_CH0_CHAN_ID);
+    DL_DMA_enableChannel(DMA, DMA_CH1_CHAN_ID);
 
     while (1) {
-        /* 等待两路ADC全部完成 */
-        while (gADCDone == 0) {
+        /* 等待两路 DMA 都搬完 1024 个采样 */
+        while (gADCDone != 0x03) {
             __WFE();
         }
 
-        /* 停止两路ADC，进入数据处理 */
-        DL_ADC12_disableConversions(ADC12_0_INST);
-        DL_ADC12_disableConversions(ADC12_1_INST);
+        /* 打印前几个采样，方便验证 */
+        for (int i = 0; i < 8; i++) {
+            sprintf(buf, "%5u  %5u\r\n", gADC0Buf[i], gADC1Buf[i]);
+            UART_putString(buf);
+        }
+        UART_putString("---\r\n");
 
-        /* 读取结果 */
-        adc0Res = DL_ADC12_getMemResult(ADC12_0_INST, DL_ADC12_MEM_IDX_0);
-        adc1Res = DL_ADC12_getMemResult(ADC12_1_INST, DL_ADC12_MEM_IDX_0);
-
-        /* 串口打印原始ADC值 */
-        sprintf(buf, "%5lu  %5lu\r\n",
-                (unsigned long)adc0Res, (unsigned long)adc1Res);
-        UART_putString(buf);
-
-        /* 处理完毕，清除标志，重新开启ADC，触发下一次采样 */
+        /* 重新配置 DMA，准备下一轮 */
         gADCDone = 0;
-        gADCStat = 0;
-        DL_ADC12_enableConversions(ADC12_0_INST);
-        DL_ADC12_enableConversions(ADC12_1_INST);
 
-        DL_TimerG_setTimerCount(TIMER_0_INST, TIMER_0_INST_LOAD_VALUE);
-        DL_TimerG_startCounter(TIMER_0_INST);
+        DL_DMA_disableChannel(DMA, DMA_CH0_CHAN_ID);
+        DL_DMA_disableChannel(DMA, DMA_CH1_CHAN_ID);
+
+        DL_DMA_setDestAddr(DMA, DMA_CH0_CHAN_ID, (uint32_t)gADC0Buf);
+        DL_DMA_setDestAddr(DMA, DMA_CH1_CHAN_ID, (uint32_t)gADC1Buf);
+        DL_DMA_setTransferSize(DMA, DMA_CH0_CHAN_ID, ADC_BUF_SIZE);
+        DL_DMA_setTransferSize(DMA, DMA_CH1_CHAN_ID, ADC_BUF_SIZE);
+
+        DL_DMA_enableChannel(DMA, DMA_CH0_CHAN_ID);
+        DL_DMA_enableChannel(DMA, DMA_CH1_CHAN_ID);
     }
 }
 
 void ADC12_0_INST_IRQHandler(void)
 {
     switch (DL_ADC12_getPendingInterrupt(ADC12_0_INST)) {
-        case DL_ADC12_IIDX_MEM0_RESULT_LOADED:
-            gADCStat |= APP_ADC12_0_READY;
-            if (gADCStat == (APP_ADC12_0_READY | APP_ADC12_1_READY)) {
-                gADCDone = 1;
-            }
+        case DL_ADC12_IIDX_DMA_DONE:
+            gADCDone |= 0x01;
             break;
         default:
             break;
@@ -118,11 +126,8 @@ void ADC12_0_INST_IRQHandler(void)
 void ADC12_1_INST_IRQHandler(void)
 {
     switch (DL_ADC12_getPendingInterrupt(ADC12_1_INST)) {
-        case DL_ADC12_IIDX_MEM0_RESULT_LOADED:
-            gADCStat |= APP_ADC12_1_READY;
-            if (gADCStat == (APP_ADC12_0_READY | APP_ADC12_1_READY)) {
-                gADCDone = 1;
-            }
+        case DL_ADC12_IIDX_DMA_DONE:
+            gADCDone |= 0x02;
             break;
         default:
             break;
