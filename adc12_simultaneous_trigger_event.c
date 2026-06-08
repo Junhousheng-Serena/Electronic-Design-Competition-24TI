@@ -32,6 +32,7 @@
 
 #include "ti_msp_dl_config.h"
 #include <stdio.h>
+#include "vmeas.h"
 
 /*
  * ============================================================================
@@ -75,6 +76,10 @@ volatile uint32_t gVpp1      = 0;    /* ADC1 峰峰值 */
 volatile uint32_t gSampleRate = 0;   /* 当前采样率 Hz */
 volatile uint8_t  gSampMode  = 0;    /* 0=直采, 1=欠采样 */
 volatile uint32_t gTick      = 0;    /* 采集轮次计数 */
+
+/* ---- vmeas 滑动平均器 ---- */
+VMeasAvg_t gAvgCh0;
+VMeasAvg_t gAvgCh1;
 
 /* ---- 采样率档位 ---- */
 #define SRATE_MAX      100000UL  /* 100k — 最高（当前 TIMER/AFE 上限） */
@@ -236,6 +241,10 @@ int main(void)
 
     UART_putString("=== Dynamic SR + Undersampling ===\r\n");
 
+    /* 初始化 vmeas 滑动平均器 (VRef=3.3V, 12-bit ADC) */
+    VMeasAvg_Init(&gAvgCh0, 3.3f, 12);
+    VMeasAvg_Init(&gAvgCh1, 3.3f, 12);
+
     gADCDone = 0;
     gSampMode = 0;
 
@@ -256,27 +265,35 @@ int main(void)
 
         gFreq0_x100 = f0;
         gFreq1_x100 = f1;
-        gVpp0 = measureVpp(gADC0Buf, ADC_BUF_SIZE);
-        gVpp1 = measureVpp(gADC1Buf, ADC_BUF_SIZE);
+
+        /* ---- vmeas 测幅 + 滑动平均 ---- */
+        {
+            VMeasResult_t raw0, raw1, out0, out1;
+            raw0 = VMeas_measure(gADC0Buf, ADC_BUF_SIZE, 3.3f, 12);
+            raw1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
+            VMeasAvg_Update(&gAvgCh0, &raw0, &out0);
+            VMeasAvg_Update(&gAvgCh1, &raw1, &out1);
+
+            gVpp0 = out0.vpp;   /* 最近 8 次平均 Vpp */
+            gVpp1 = out1.vpp;
+        }
 
         /* 判断采样模式 */
         if (f0 > 0) {
             uint32_t f0_hz = f0 / 100;
-            if (f0_hz > gSampleRate / 2) {
-                /* 不会出现——混叠频率永远 ≤ fs/2，这里仅作防护 */
-            }
-            /* 如果 f0_hz 接近 fs/2 且 vpp 正常，信号可能在 Nyquist 附近 */
             gSampMode = (f0_hz >= gSampleRate / 3) ? 1 : 0;
         }
 
-        /* 串口输出概要（每 10 轮打印一次，减少刷屏） */
+        /* 串口输出概要（每 10 轮打印一次） */
         if ((gTick % 10) == 0) {
+            uint32_t mV0 = (uint32_t)gVpp0 * 3300U / 4096U;
+            uint32_t mV1 = (uint32_t)gVpp1 * 3300U / 4096U;
             sprintf(buf, "#%5lu fs=%5luHz | "
-                    "F0=%5lu.%02luHz Vpp0=%4u | "
-                    "F1=%5lu.%02luHz Vpp1=%4u | mode=%d\r\n",
+                    "CH0: F=%5lu.%02luHz Vpp=%4uLSB(%4lumV) | "
+                    "CH1: F=%5lu.%02luHz Vpp=%4uLSB(%4lumV) | mode=%d\r\n",
                     gTick, gSampleRate,
-                    f0 / 100, f0 % 100, gVpp0,
-                    f1 / 100, f1 % 100, gVpp1,
+                    f0 / 100, f0 % 100, gVpp0, mV0,
+                    f1 / 100, f1 % 100, gVpp1, mV1,
                     gSampMode);
             UART_putString(buf);
         }
