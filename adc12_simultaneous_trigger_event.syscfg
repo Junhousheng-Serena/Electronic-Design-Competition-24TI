@@ -103,6 +103,37 @@ UART1.peripheral.rxPin.$assign = "PA11";
 UART1.txPinConfig.$name        = "ti_driverlib_gpio_GPIOPinGeneric2";
 UART1.rxPinConfig.$name        = "ti_driverlib_gpio_GPIOPinGeneric3";
 
+const GPIOA  = GPIO.addInstance();
+const GPIOB  = GPIO.addInstance();
+
+GPIOA.$name                          = "AD9910A";
+GPIOA.port                           = "PORTA";
+GPIOA.associatedPins.create(4);
+GPIOA.associatedPins[0].$name        = "PF0";
+GPIOA.associatedPins[0].assignedPin  = "12";
+GPIOA.associatedPins[1].$name        = "PF1";
+GPIOA.associatedPins[1].assignedPin  = "13";
+GPIOA.associatedPins[2].$name        = "DRC";
+GPIOA.associatedPins[2].assignedPin  = "14";
+GPIOA.associatedPins[3].$name        = "DRH";
+GPIOA.associatedPins[3].assignedPin  = "18";
+
+GPIOB.$name                          = "AD9910B";
+GPIOB.port                           = "PORTB";
+GPIOB.associatedPins.create(6);
+GPIOB.associatedPins[0].$name        = "SCK";
+GPIOB.associatedPins[0].assignedPin  = "6";
+GPIOB.associatedPins[1].$name        = "SDI";
+GPIOB.associatedPins[1].assignedPin  = "12";
+GPIOB.associatedPins[2].$name        = "CSN";
+GPIOB.associatedPins[2].assignedPin  = "13";
+GPIOB.associatedPins[3].$name        = "IUP";
+GPIOB.associatedPins[3].assignedPin  = "15";
+GPIOB.associatedPins[4].$name        = "MRT";
+GPIOB.associatedPins[4].assignedPin  = "17";
+GPIOB.associatedPins[5].$name        = "PF2";
+GPIOB.associatedPins[5].assignedPin  = "20";
+
 /**
  * Pinmux solution for unlocked pins/peripherals. This ensures that minor changes to the automatic solver in a future
  * version of the tool will not impact the pinmux you originally saw.  These lines can be completely deleted in order to
@@ -116,3 +147,9 @@ Board.peripheral.swdioPin.$suggestSolution     = "PA19";
 GPIO1.associatedPins[0].pin.$suggestSolution   = "PA0";
 UART1.peripheral.$suggestSolution              = "UART0";
 UART1.peripheral.txPin.$suggestSolution        = "PA10";
+GPIOA.associatedPins[2].pin.$suggestSolution   = "PA14";
+GPIOB.associatedPins[0].pin.$suggestSolution   = "PB6";
+GPIOB.associatedPins[1].pin.$suggestSolution   = "PB12";
+GPIOB.associatedPins[2].pin.$suggestSolution   = "PB13";
+GPIOB.associatedPins[3].pin.$suggestSolution   = "PB15";
+GPIOB.associatedPins[4].pin.$suggestSolution   = "PB17";
