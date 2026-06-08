@@ -4,6 +4,7 @@
 "./startup_mspm0g350x_ticlang.o"
 "./agc.o"
 "./slewrate.o"
+"./static_pwr.o"
 "./vmeas.o"
 -l"./device_linker.cmd"
 -ldevice.cmd.genlibs

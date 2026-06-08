@@ -56,6 +56,8 @@ volatile uint32_t gSR0_x100  = 0;    /* ADC0 压摆率 V/μs×100 */
 volatile uint32_t gSR1_x100  = 0;    /* ADC1 压摆率 V/μs×100 */
 volatile uint32_t gIccP_uA    = 0;    /* ICC+ μA */
 volatile uint32_t gIccN_uA    = 0;    /* ICC- μA */
+volatile uint32_t gPwr_uWp     = 0;    /* 静态功耗 μW */
+volatile uint32_t gPwr_uWn     = 0;    /* 静态功耗 μW */
 volatile uint32_t gPwr_uW     = 0;    /* 静态功耗 μW */
 volatile uint32_t gSampleRate = 0;   /* 当前采样率 Hz */
 volatile uint8_t  gSampMode  = 0;    /* 0=直采, 1=欠采样 */
@@ -89,11 +91,9 @@ int main(void)
     SYSCFG_DL_init();
 
     /* ---- AD9910 初始化 + 测试信号 ---- */
-    UART_putString("AD9910 Init...\r\n");
     Init_ad9910();
     Freq_convert(10000);         /* 10kHz 正弦 */
-    Write_Amplitude(200);        /* 200mVpp */
-    UART_putString("AD9910 OK: 10kHz 200mVpp\r\n");
+    Write_Amplitude(0);        /* 200mVpp */
 
     /* 手动启动定时器（syscfg 生成的配置 .startTimer = DL_TIMER_STOP） */
     DL_TimerA_startCounter(TIMER_0_INST);
@@ -143,6 +143,7 @@ int main(void)
             VMeasResult_t raw0, raw1, out0, out1;
             raw0 = VMeas_measure(gADC0Buf, ADC_BUF_SIZE, 3.3f, 12);
             raw1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
+            //滑动平均，平滑跳动
             VMeasAvg_Update(&gAvgCh0, &raw0, &out0);
             VMeasAvg_Update(&gAvgCh1, &raw1, &out1);
 
@@ -151,17 +152,18 @@ int main(void)
 
             /* 静态功耗: DC均值→ICC */
             {
-                float rShunt = 10.0f;
-                float gain   = 10.0f;
-                float vccP   = 5.0f;
-                float vccN   = 5.0f;
+                float rShunt = 30.0f;
+                float gain   = 600.0f;
+                float vccP   = 12.0f;
+                float vccN   = 12.0f;
 
                 gIccP_uA = StaticPwr_LSBtoIcc(raw0.vdc, rShunt, gain,
                                                3.3f, 12);
                 gIccN_uA = StaticPwr_LSBtoIcc(raw1.vdc, rShunt, gain,
                                                3.3f, 12);
-                gPwr_uW  = StaticPwr_computePower(gIccP_uA, vccP)
-                         + StaticPwr_computePower(gIccN_uA, vccN);
+                gPwr_uWp  = StaticPwr_computePower(gIccP_uA, vccP);
+                gPwr_uWn  = StaticPwr_computePower(gIccP_uA, vccN);
+                gPwr_uW  = gPwr_uWp+ gPwr_uWn;
             }
 
             /* ---- 压摆率 (过零点斜率法) ---- */

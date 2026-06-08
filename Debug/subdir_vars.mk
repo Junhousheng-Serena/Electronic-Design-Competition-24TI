@@ -15,6 +15,7 @@ C_SRCS += \
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlang/startup_mspm0g350x_ticlang.c \
 ../agc.c \
 ../slewrate.c \
+../static_pwr.c \
 ../vmeas.c 
 
 GEN_CMDS += \
@@ -32,6 +33,7 @@ C_DEPS += \
 ./startup_mspm0g350x_ticlang.d \
 ./agc.d \
 ./slewrate.d \
+./static_pwr.d \
 ./vmeas.d 
 
 GEN_OPTS += \
@@ -44,6 +46,7 @@ OBJS += \
 ./startup_mspm0g350x_ticlang.o \
 ./agc.o \
 ./slewrate.o \
+./static_pwr.o \
 ./vmeas.o 
 
 GEN_MISC_FILES += \
@@ -58,6 +61,7 @@ OBJS__QUOTED += \
 "startup_mspm0g350x_ticlang.o" \
 "agc.o" \
 "slewrate.o" \
+"static_pwr.o" \
 "vmeas.o" 
 
 GEN_MISC_FILES__QUOTED += \
@@ -72,6 +76,7 @@ C_DEPS__QUOTED += \
 "startup_mspm0g350x_ticlang.d" \
 "agc.d" \
 "slewrate.d" \
+"static_pwr.d" \
 "vmeas.d" 
 
 GEN_FILES__QUOTED += \
@@ -85,6 +90,7 @@ C_SRCS__QUOTED += \
 "D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlang/startup_mspm0g350x_ticlang.c" \
 "../agc.c" \
 "../slewrate.c" \
+"../static_pwr.c" \
 "../vmeas.c" 
 
 SYSCFG_SRCS__QUOTED += \
