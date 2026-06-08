@@ -35,6 +35,7 @@
 #include "vmeas.h"
 #include "slewrate.h"
 #include "AD9910.h"
+#include "static_pwr.h"
 
 
 #define ADC_BUF_SIZE 1024
@@ -53,6 +54,9 @@ volatile uint32_t gVpp0      = 0;    /* ADC0 峰峰值 */
 volatile uint32_t gVpp1      = 0;    /* ADC1 峰峰值 */
 volatile uint32_t gSR0_x100  = 0;    /* ADC0 压摆率 V/μs×100 */
 volatile uint32_t gSR1_x100  = 0;    /* ADC1 压摆率 V/μs×100 */
+volatile uint32_t gIccP_uA    = 0;    /* ICC+ μA */
+volatile uint32_t gIccN_uA    = 0;    /* ICC- μA */
+volatile uint32_t gPwr_uW     = 0;    /* 静态功耗 μW */
 volatile uint32_t gSampleRate = 0;   /* 当前采样率 Hz */
 volatile uint8_t  gSampMode  = 0;    /* 0=直采, 1=欠采样 */
 volatile uint32_t gTick      = 0;    /* 采集轮次计数 */
@@ -134,7 +138,7 @@ int main(void)
         //     UART_putString(buf);
         // }
         
-        /* ---- vmeas 测幅 + 滑动平均 ---- */
+        /* ---- vmeas 测幅 + 滑动平均 + 静态功耗 ---- */
         {
             VMeasResult_t raw0, raw1, out0, out1;
             raw0 = VMeas_measure(gADC0Buf, ADC_BUF_SIZE, 3.3f, 12);
@@ -144,6 +148,21 @@ int main(void)
 
             gVpp0 = out0.vpp;
             gVpp1 = out1.vpp;
+
+            /* 静态功耗: DC均值→ICC */
+            {
+                float rShunt = 10.0f;
+                float gain   = 10.0f;
+                float vccP   = 5.0f;
+                float vccN   = 5.0f;
+
+                gIccP_uA = StaticPwr_LSBtoIcc(raw0.vdc, rShunt, gain,
+                                               3.3f, 12);
+                gIccN_uA = StaticPwr_LSBtoIcc(raw1.vdc, rShunt, gain,
+                                               3.3f, 12);
+                gPwr_uW  = StaticPwr_computePower(gIccP_uA, vccP)
+                         + StaticPwr_computePower(gIccN_uA, vccN);
+            }
 
             /* ---- 压摆率 (过零点斜率法) ---- */
             {
@@ -160,12 +179,16 @@ int main(void)
         if ((gTick % 10) == 0) {
             uint32_t mV0 = (uint32_t)gVpp0 * 3300U / 4096U;
             uint32_t mV1 = (uint32_t)gVpp1 * 3300U / 4096U;
-            sprintf(buf, "#%5lu fs=%5luHz | "
-                    "CH0: Vpp=%4uLSB(%4lumV) SR=%3lu.%02lu | "
-                    "CH1: Vpp=%4uLSB(%4lumV) SR=%3lu.%02lu\r\n",
-                    gTick, gSampleRate,
-                    gVpp0, mV0, gSR0_x100 / 100, gSR0_x100 % 100,
-                    gVpp1, mV1, gSR1_x100 / 100, gSR1_x100 % 100);
+            sprintf(buf, "#%5u fs=%5uHz | "
+                    "CH0: Vpp=%4uLSB(%4umV) SR=%3u.%02u | "
+                    "CH1: Vpp=%4uLSB(%4umV) SR=%3u.%02u | "
+                    "ICCp=%uuA ICCn=%uuA P=%uuW\r\n",
+                    (unsigned int)gTick, (unsigned int)gSampleRate,
+                    (unsigned int)gVpp0, (unsigned int)mV0,
+                    (unsigned int)(gSR0_x100 / 100), (unsigned int)(gSR0_x100 % 100),
+                    (unsigned int)gVpp1, (unsigned int)mV1,
+                    (unsigned int)(gSR1_x100 / 100), (unsigned int)(gSR1_x100 % 100),
+                    (unsigned int)gIccP_uA, (unsigned int)gIccN_uA, (unsigned int)gPwr_uW);
             UART_putString(buf);
         }
 
