@@ -1,6 +1,6 @@
 # FIXED
 
-adc12_simultaneous_trigger_event.o: ../adc12_simultaneous_trigger_event.c \
+.o: ../adc12_simultaneous_trigger_event.c \
  ti_msp_dl_config.h \
  D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/msp.h \
  D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/DeviceFamily.h \

@@ -33,6 +33,7 @@
 #include "ti_msp_dl_config.h"
 #include <stdio.h>
 #include "vmeas.h"
+#include "slewrate.h"
 
 
 #define ADC_BUF_SIZE 1024
@@ -49,6 +50,8 @@ volatile uint32_t gFreq0_x100 = 0;   /* ADC0 频率, Hz×100 */
 volatile uint32_t gFreq1_x100 = 0;   /* ADC1 频率, Hz×100 */
 volatile uint32_t gVpp0      = 0;    /* ADC0 峰峰值 */
 volatile uint32_t gVpp1      = 0;    /* ADC1 峰峰值 */
+volatile uint32_t gSR0_x100  = 0;    /* ADC0 压摆率 V/μs×100 */
+volatile uint32_t gSR1_x100  = 0;    /* ADC1 压摆率 V/μs×100 */
 volatile uint32_t gSampleRate = 0;   /* 当前采样率 Hz */
 volatile uint8_t  gSampMode  = 0;    /* 0=直采, 1=欠采样 */
 volatile uint32_t gTick      = 0;    /* 采集轮次计数 */
@@ -73,9 +76,6 @@ static void UART_putString(const char *str)
         DL_UART_Main_transmitDataBlocking(UART_0_INST, (uint8_t)(*str++));
     }
 }
-
-
-
 
 int main(void)
 {
@@ -121,6 +121,11 @@ int main(void)
 
         gTick++;
 
+        // for (int i = 0; i < 1024; i++) {
+        //     sprintf(buf, "%5u,%5u\r\n", gADC0Buf[i], gADC1Buf[i]);
+        //     UART_putString(buf);
+        // }
+        
         /* ---- vmeas 测幅 + 滑动平均 ---- */
         {
             VMeasResult_t raw0, raw1, out0, out1;
@@ -129,8 +134,16 @@ int main(void)
             VMeasAvg_Update(&gAvgCh0, &raw0, &out0);
             VMeasAvg_Update(&gAvgCh1, &raw1, &out1);
 
-            gVpp0 = out0.vpp;   /* 最近 8 次平均 Vpp */
+            gVpp0 = out0.vpp;
             gVpp1 = out1.vpp;
+        }
+
+        /* ---- 压摆率 (从波形直接估算) ---- */
+        {
+            gSR0_x100 = SlewRate_fromWaveform(gADC0Buf, ADC_BUF_SIZE,
+                                              gSampleRate, 3.3f, 12);
+            gSR1_x100 = SlewRate_fromWaveform(gADC1Buf, ADC_BUF_SIZE,
+                                              gSampleRate, 3.3f, 12);
         }
 
         /* 串口输出概要（每 10 轮打印一次） */
@@ -138,12 +151,11 @@ int main(void)
             uint32_t mV0 = (uint32_t)gVpp0 * 3300U / 4096U;
             uint32_t mV1 = (uint32_t)gVpp1 * 3300U / 4096U;
             sprintf(buf, "#%5lu fs=%5luHz | "
-                    "CH0: Vpp=%4uLSB(%4lumV) | "
-                    "CH1: Vpp=%4uLSB(%4lumV) | mode=%d\r\n",
+                    "CH0: Vpp=%4uLSB(%4lumV) SR=%3lu.%02lu | "
+                    "CH1: Vpp=%4uLSB(%4lumV) SR=%3lu.%02lu\r\n",
                     gTick, gSampleRate,
-                    gVpp0, mV0,
-                    gVpp1, mV1,
-                    gSampMode);
+                    gVpp0, mV0, gSR0_x100 / 100, gSR0_x100 % 100,
+                    gVpp1, mV1, gSR1_x100 / 100, gSR1_x100 % 100);
             UART_putString(buf);
         }
 

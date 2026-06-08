@@ -64,13 +64,12 @@ GEN_FILES__QUOTED += \
 "device.opt" \
 "ti_msp_dl_config.c" 
 
+SYSCFG_SRCS__QUOTED += \
+"../adc12_simultaneous_trigger_event.syscfg" 
+
 C_SRCS__QUOTED += \
-"../adc12_simultaneous_trigger_event.c" \
 "./ti_msp_dl_config.c" \
 "D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlang/startup_mspm0g350x_ticlang.c" \
 "../vmeas.c" 
-
-SYSCFG_SRCS__QUOTED += \
-"../adc12_simultaneous_trigger_event.syscfg" 
 
 
