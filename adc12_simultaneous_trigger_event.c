@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include "vmeas.h"
 #include "slewrate.h"
+#include "AD9910.h"
 
 
 #define ADC_BUF_SIZE 1024
@@ -83,6 +84,13 @@ int main(void)
 
     SYSCFG_DL_init();
 
+    /* ---- AD9910 初始化 + 测试信号 ---- */
+    UART_putString("AD9910 Init...\r\n");
+    Init_ad9910();
+    Freq_convert(10000);         /* 10kHz 正弦 */
+    Write_Amplitude(200);        /* 200mVpp */
+    UART_putString("AD9910 OK: 10kHz 200mVpp\r\n");
+
     /* 手动启动定时器（syscfg 生成的配置 .startTimer = DL_TIMER_STOP） */
     DL_TimerA_startCounter(TIMER_0_INST);
 
@@ -101,7 +109,7 @@ int main(void)
     NVIC_EnableIRQ(ADC12_0_INST_INT_IRQN);
     NVIC_EnableIRQ(ADC12_1_INST_INT_IRQN);
 
-    UART_putString("=== Dynamic SR + Undersampling ===\r\n");
+    UART_putString("=== AD9910 + Dual ADC + VMeas + SR ===\r\n");
 
     /* 初始化 vmeas 滑动平均器 (VRef=3.3V, 12-bit ADC) */
     VMeasAvg_Init(&gAvgCh0, 3.3f, 12);
