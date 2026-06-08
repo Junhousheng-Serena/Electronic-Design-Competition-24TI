@@ -11,7 +11,8 @@ SYSCFG_SRCS += \
 C_SRCS += \
 ../adc12_simultaneous_trigger_event.c \
 ./ti_msp_dl_config.c \
-D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlang/startup_mspm0g350x_ticlang.c 
+D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlang/startup_mspm0g350x_ticlang.c \
+../vmeas.c 
 
 GEN_CMDS += \
 ./device_linker.cmd 
@@ -24,7 +25,8 @@ GEN_FILES += \
 C_DEPS += \
 ./adc12_simultaneous_trigger_event.d \
 ./ti_msp_dl_config.d \
-./startup_mspm0g350x_ticlang.d 
+./startup_mspm0g350x_ticlang.d \
+./vmeas.d 
 
 GEN_OPTS += \
 ./device.opt 
@@ -32,7 +34,8 @@ GEN_OPTS += \
 OBJS += \
 ./adc12_simultaneous_trigger_event.o \
 ./ti_msp_dl_config.o \
-./startup_mspm0g350x_ticlang.o 
+./startup_mspm0g350x_ticlang.o \
+./vmeas.o 
 
 GEN_MISC_FILES += \
 ./device.cmd.genlibs \
@@ -42,7 +45,8 @@ GEN_MISC_FILES += \
 OBJS__QUOTED += \
 "adc12_simultaneous_trigger_event.o" \
 "ti_msp_dl_config.o" \
-"startup_mspm0g350x_ticlang.o" 
+"startup_mspm0g350x_ticlang.o" \
+"vmeas.o" 
 
 GEN_MISC_FILES__QUOTED += \
 "device.cmd.genlibs" \
@@ -52,7 +56,8 @@ GEN_MISC_FILES__QUOTED += \
 C_DEPS__QUOTED += \
 "adc12_simultaneous_trigger_event.d" \
 "ti_msp_dl_config.d" \
-"startup_mspm0g350x_ticlang.d" 
+"startup_mspm0g350x_ticlang.d" \
+"vmeas.d" 
 
 GEN_FILES__QUOTED += \
 "device_linker.cmd" \
@@ -62,7 +67,8 @@ GEN_FILES__QUOTED += \
 C_SRCS__QUOTED += \
 "../adc12_simultaneous_trigger_event.c" \
 "./ti_msp_dl_config.c" \
-"D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlang/startup_mspm0g350x_ticlang.c" 
+"D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlang/startup_mspm0g350x_ticlang.c" \
+"../vmeas.c" 
 
 SYSCFG_SRCS__QUOTED += \
 "../adc12_simultaneous_trigger_event.syscfg" 
