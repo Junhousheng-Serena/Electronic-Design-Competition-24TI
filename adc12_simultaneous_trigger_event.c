@@ -80,7 +80,7 @@ static void UART_putString(const char *str)
 
 int main(void)
 {
-    char buf[64];
+    char buf[128];
 
     SYSCFG_DL_init();
 

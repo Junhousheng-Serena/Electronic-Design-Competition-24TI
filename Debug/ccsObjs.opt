@@ -1,6 +1,9 @@
+"./AD9910.o"
 "./adc12_simultaneous_trigger_event.o"
 "./ti_msp_dl_config.o"
 "./startup_mspm0g350x_ticlang.o"
+"./agc.o"
+"./slewrate.o"
 "./vmeas.o"
 -l"./device_linker.cmd"
 -ldevice.cmd.genlibs

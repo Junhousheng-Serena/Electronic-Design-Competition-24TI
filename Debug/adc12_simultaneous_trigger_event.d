@@ -84,7 +84,7 @@
  D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/dl_wwdt.h \
  D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/m0p/dl_interrupt.h \
  D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/m0p/dl_systick.h \
- ../vmeas.h
+ ../vmeas.h ../slewrate.h ../AD9910.h
 ti_msp_dl_config.h:
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/msp.h:
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/DeviceFamily.h:
@@ -169,3 +169,5 @@ D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/dl_wwdt.h:
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/m0p/dl_interrupt.h:
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/m0p/dl_systick.h:
 ../vmeas.h:
+../slewrate.h:
+../AD9910.h:

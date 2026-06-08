@@ -10,9 +10,12 @@ GEN_OPTS__FLAG := @"./device.opt"
 GEN_CMDS__FLAG := -Wl,-l"./device_linker.cmd" 
 
 ORDERED_OBJS += \
+"./AD9910.o" \
 "./adc12_simultaneous_trigger_event.o" \
 "./ti_msp_dl_config.o" \
 "./startup_mspm0g350x_ticlang.o" \
+"./agc.o" \
+"./slewrate.o" \
 "./vmeas.o" \
 $(GEN_CMDS__FLAG) \
 -Wl,-ldevice.cmd.genlibs \
@@ -137,8 +140,8 @@ adc12_simultaneous_trigger_event_LP_MSPM0G3507_nortos_ticlang.out: $(OBJS) $(GEN
 # Other Targets
 clean:
 	-$(RM) $(GEN_MISC_FILES__QUOTED)$(GEN_FILES__QUOTED)$(EXE_OUTPUTS__QUOTED)
-	-$(RM) "adc12_simultaneous_trigger_event.o" "ti_msp_dl_config.o" "startup_mspm0g350x_ticlang.o" "vmeas.o" 
-	-$(RM) "adc12_simultaneous_trigger_event.d" "ti_msp_dl_config.d" "startup_mspm0g350x_ticlang.d" "vmeas.d" 
+	-$(RM) "AD9910.o" "adc12_simultaneous_trigger_event.o" "ti_msp_dl_config.o" "startup_mspm0g350x_ticlang.o" "agc.o" "slewrate.o" "vmeas.o" 
+	-$(RM) "AD9910.d" "adc12_simultaneous_trigger_event.d" "ti_msp_dl_config.d" "startup_mspm0g350x_ticlang.d" "agc.d" "slewrate.d" "vmeas.d" 
 	-@echo ' '
 
 .PHONY: all clean dependents

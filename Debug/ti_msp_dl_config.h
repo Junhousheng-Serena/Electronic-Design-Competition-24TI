@@ -151,6 +151,42 @@ extern "C" {
 /* Defines for USER_LED_1: GPIOA.0 with pinCMx 1 on package pin 33 */
 #define GPIO_LEDS_USER_LED_1_PIN                                 (DL_GPIO_PIN_0)
 #define GPIO_LEDS_USER_LED_1_IOMUX                                (IOMUX_PINCM1)
+/* Port definition for Pin Group AD9910A */
+#define AD9910A_PORT                                                     (GPIOA)
+
+/* Defines for PF0: GPIOA.12 with pinCMx 34 on package pin 5 */
+#define AD9910A_PF0_PIN                                         (DL_GPIO_PIN_12)
+#define AD9910A_PF0_IOMUX                                        (IOMUX_PINCM34)
+/* Defines for PF1: GPIOA.13 with pinCMx 35 on package pin 6 */
+#define AD9910A_PF1_PIN                                         (DL_GPIO_PIN_13)
+#define AD9910A_PF1_IOMUX                                        (IOMUX_PINCM35)
+/* Defines for DRC: GPIOA.14 with pinCMx 36 on package pin 7 */
+#define AD9910A_DRC_PIN                                         (DL_GPIO_PIN_14)
+#define AD9910A_DRC_IOMUX                                        (IOMUX_PINCM36)
+/* Defines for DRH: GPIOA.18 with pinCMx 40 on package pin 11 */
+#define AD9910A_DRH_PIN                                         (DL_GPIO_PIN_18)
+#define AD9910A_DRH_IOMUX                                        (IOMUX_PINCM40)
+/* Port definition for Pin Group AD9910B */
+#define AD9910B_PORT                                                     (GPIOB)
+
+/* Defines for SCK: GPIOB.6 with pinCMx 23 on package pin 58 */
+#define AD9910B_SCK_PIN                                          (DL_GPIO_PIN_6)
+#define AD9910B_SCK_IOMUX                                        (IOMUX_PINCM23)
+/* Defines for SDI: GPIOB.12 with pinCMx 29 on package pin 64 */
+#define AD9910B_SDI_PIN                                         (DL_GPIO_PIN_12)
+#define AD9910B_SDI_IOMUX                                        (IOMUX_PINCM29)
+/* Defines for CSN: GPIOB.13 with pinCMx 30 on package pin 1 */
+#define AD9910B_CSN_PIN                                         (DL_GPIO_PIN_13)
+#define AD9910B_CSN_IOMUX                                        (IOMUX_PINCM30)
+/* Defines for IUP: GPIOB.15 with pinCMx 32 on package pin 3 */
+#define AD9910B_IUP_PIN                                         (DL_GPIO_PIN_15)
+#define AD9910B_IUP_IOMUX                                        (IOMUX_PINCM32)
+/* Defines for MRT: GPIOB.17 with pinCMx 43 on package pin 14 */
+#define AD9910B_MRT_PIN                                         (DL_GPIO_PIN_17)
+#define AD9910B_MRT_IOMUX                                        (IOMUX_PINCM43)
+/* Defines for PF2: GPIOB.20 with pinCMx 48 on package pin 19 */
+#define AD9910B_PF2_PIN                                         (DL_GPIO_PIN_20)
+#define AD9910B_PF2_IOMUX                                        (IOMUX_PINCM48)
 
 
 /* clang-format on */

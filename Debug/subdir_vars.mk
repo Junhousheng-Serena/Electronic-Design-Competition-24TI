@@ -9,9 +9,12 @@ SYSCFG_SRCS += \
 ../adc12_simultaneous_trigger_event.syscfg 
 
 C_SRCS += \
+../AD9910.c \
 ../adc12_simultaneous_trigger_event.c \
 ./ti_msp_dl_config.c \
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlang/startup_mspm0g350x_ticlang.c \
+../agc.c \
+../slewrate.c \
 ../vmeas.c 
 
 GEN_CMDS += \
@@ -23,18 +26,24 @@ GEN_FILES += \
 ./ti_msp_dl_config.c 
 
 C_DEPS += \
+./AD9910.d \
 ./adc12_simultaneous_trigger_event.d \
 ./ti_msp_dl_config.d \
 ./startup_mspm0g350x_ticlang.d \
+./agc.d \
+./slewrate.d \
 ./vmeas.d 
 
 GEN_OPTS += \
 ./device.opt 
 
 OBJS += \
+./AD9910.o \
 ./adc12_simultaneous_trigger_event.o \
 ./ti_msp_dl_config.o \
 ./startup_mspm0g350x_ticlang.o \
+./agc.o \
+./slewrate.o \
 ./vmeas.o 
 
 GEN_MISC_FILES += \
@@ -43,9 +52,12 @@ GEN_MISC_FILES += \
 ./Event.dot 
 
 OBJS__QUOTED += \
+"AD9910.o" \
 "adc12_simultaneous_trigger_event.o" \
 "ti_msp_dl_config.o" \
 "startup_mspm0g350x_ticlang.o" \
+"agc.o" \
+"slewrate.o" \
 "vmeas.o" 
 
 GEN_MISC_FILES__QUOTED += \
@@ -54,9 +66,12 @@ GEN_MISC_FILES__QUOTED += \
 "Event.dot" 
 
 C_DEPS__QUOTED += \
+"AD9910.d" \
 "adc12_simultaneous_trigger_event.d" \
 "ti_msp_dl_config.d" \
 "startup_mspm0g350x_ticlang.d" \
+"agc.d" \
+"slewrate.d" \
 "vmeas.d" 
 
 GEN_FILES__QUOTED += \
@@ -64,12 +79,15 @@ GEN_FILES__QUOTED += \
 "device.opt" \
 "ti_msp_dl_config.c" 
 
-SYSCFG_SRCS__QUOTED += \
-"../adc12_simultaneous_trigger_event.syscfg" 
-
 C_SRCS__QUOTED += \
+"../AD9910.c" \
 "./ti_msp_dl_config.c" \
 "D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlang/startup_mspm0g350x_ticlang.c" \
+"../agc.c" \
+"../slewrate.c" \
 "../vmeas.c" 
+
+SYSCFG_SRCS__QUOTED += \
+"../adc12_simultaneous_trigger_event.syscfg" 
 
 
