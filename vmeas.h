@@ -19,14 +19,17 @@
 
 #include <stdint.h>
 
+/* ---- 噪声门限 ---- */
+#define VMEAS_NOISE_FLOOR_LSB  8   /* 原始 Vpp < 8 LSB 视为无信号, 约 6.4mV @3.3V/12bit */
+
 /* ---- 单次测量结果 ---- */
 typedef struct {
-    uint16_t vpp;       /* 峰峰值   (LSB, 插值后)       */
-    uint16_t vmax;      /* 峰值     (LSB, 插值后)       */
-    uint16_t vmin;      /* 谷值     (LSB, 插值后)       */
-    uint16_t vdc;       /* 直流偏置 (全样本均值)         */
-    float    vpp_v;     /* 峰峰值   (V)                 */
-    float    vdc_v;     /* 直流偏置 (V)                 */
+    uint16_t vpp;       /* 峰峰值   (LSB, 插值后, 低于门限则为0) */
+    uint16_t vmax;      /* 峰值     (LSB, 插值后)               */
+    uint16_t vmin;      /* 谷值     (LSB, 插值后)               */
+    uint16_t vdc;       /* 直流偏置 (全样本均值)                 */
+    float    vpp_v;     /* 峰峰值   (V)                         */
+    float    vdc_v;     /* 直流偏置 (V)                         */
 } VMeasResult_t;
 
 /* ---- 滑动平均 ---- */

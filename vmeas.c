@@ -133,6 +133,16 @@ VMeasResult_t VMeas_measure(const uint16_t *buf, int n,
 
     result.vdc = (uint16_t)(sum / (uint32_t)n);
 
+    /* 原始 Vpp 低于噪声门限 → 直接归零, 不做插值 */
+    if ((vPeak - vTrough) < VMEAS_NOISE_FLOOR_LSB) {
+        result.vpp  = 0;
+        result.vmax = vPeak;
+        result.vmin = vTrough;
+        result.vpp_v = 0.0f;
+        result.vdc_v = VMeas_toVoltage(result.vdc, vRef, adcBits);
+        return result;
+    }
+
     result.vmax = interpolateExtreme(buf, n, iPeak,   1);
     result.vmin = interpolateExtreme(buf, n, iTrough, 0);
     result.vpp  = result.vmax - result.vmin;
@@ -154,6 +164,11 @@ uint16_t VMeas_vppFast(const uint16_t *buf, int n)
         uint16_t v = buf[i];
         if (v > vPeak)   { vPeak   = v; iPeak   = i; }
         if (v < vTrough) { vTrough = v; iTrough = i; }
+    }
+
+    /* 噪声门限 */
+    if ((vPeak - vTrough) < VMEAS_NOISE_FLOOR_LSB) {
+        return 0;
     }
 
     uint16_t peak   = interpolateExtreme(buf, n, iPeak,   1);
