@@ -136,14 +136,16 @@ int main(void)
 
             gVpp0 = out0.vpp;
             gVpp1 = out1.vpp;
-        }
 
-        /* ---- 压摆率 (从波形直接估算) ---- */
-        {
-            gSR0_x100 = SlewRate_fromWaveform(gADC0Buf, ADC_BUF_SIZE,
-                                              gSampleRate, 3.3f, 12);
-            gSR1_x100 = SlewRate_fromWaveform(gADC1Buf, ADC_BUF_SIZE,
-                                              gSampleRate, 3.3f, 12);
+            /* ---- 压摆率 (过零点斜率法) ---- */
+            {
+                uint32_t slope0 = SlewRate_zeroCrossSlope(gADC0Buf,
+                                        ADC_BUF_SIZE, raw0.vdc);
+                uint32_t slope1 = SlewRate_zeroCrossSlope(gADC1Buf,
+                                        ADC_BUF_SIZE, raw1.vdc);
+                gSR0_x100 = SlewRate_slopeToSR(slope0, gSampleRate, 3.3f, 12);
+                gSR1_x100 = SlewRate_slopeToSR(slope1, gSampleRate, 3.3f, 12);
+            }
         }
 
         /* 串口输出概要（每 10 轮打印一次） */
