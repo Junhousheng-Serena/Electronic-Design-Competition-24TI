@@ -15,6 +15,8 @@ const ADC122 = ADC12.addInstance();
 const Board  = scripting.addModule("/ti/driverlib/Board");
 const GPIO   = scripting.addModule("/ti/driverlib/GPIO", {}, false);
 const GPIO1  = GPIO.addInstance();
+const GPIO2  = GPIO.addInstance();
+const GPIO3  = GPIO.addInstance();
 const SYSCTL = scripting.addModule("/ti/driverlib/SYSCTL");
 const TIMER  = scripting.addModule("/ti/driverlib/TIMER", {}, false);
 const TIMER1 = TIMER.addInstance();
@@ -80,6 +82,34 @@ GPIO1.associatedPins[0].assignedPin         = "0";
 GPIO1.associatedPins[0].$name               = "USER_LED_1";
 GPIO1.associatedPins[0].initialValue        = "SET";
 
+GPIO2.$name                         = "AD9910A";
+GPIO2.port                          = "PORTA";
+GPIO2.associatedPins.create(4);
+GPIO2.associatedPins[0].$name       = "PF0";
+GPIO2.associatedPins[0].assignedPin = "12";
+GPIO2.associatedPins[1].$name       = "PF1";
+GPIO2.associatedPins[1].assignedPin = "13";
+GPIO2.associatedPins[2].$name       = "DRC";
+GPIO2.associatedPins[2].assignedPin = "14";
+GPIO2.associatedPins[3].$name       = "DRH";
+GPIO2.associatedPins[3].assignedPin = "18";
+
+GPIO3.$name                         = "AD9910B";
+GPIO3.port                          = "PORTB";
+GPIO3.associatedPins.create(6);
+GPIO3.associatedPins[0].$name       = "SCK";
+GPIO3.associatedPins[0].assignedPin = "6";
+GPIO3.associatedPins[1].$name       = "SDI";
+GPIO3.associatedPins[1].assignedPin = "12";
+GPIO3.associatedPins[2].$name       = "CSN";
+GPIO3.associatedPins[2].assignedPin = "13";
+GPIO3.associatedPins[3].$name       = "IUP";
+GPIO3.associatedPins[3].assignedPin = "15";
+GPIO3.associatedPins[4].$name       = "MRT";
+GPIO3.associatedPins[4].assignedPin = "17";
+GPIO3.associatedPins[5].$name       = "PF2";
+GPIO3.associatedPins[5].assignedPin = "20";
+
 SYSCTL.forceDefaultClkConfig = true;
 SYSCTL.clockTreeEn           = true;
 
@@ -90,7 +120,7 @@ TIMER1.event2PublisherChannel      = 2;
 TIMER1.event2ControllerInterruptEn = ["ZERO_EVENT"];
 TIMER1.timerClkDiv                 = 8;
 TIMER1.timerMode                   = "PERIODIC";
-TIMER1.timerPeriod                 = "10us";
+TIMER1.timerPeriod                 = "1us";
 TIMER1.peripheral.$assign          = "TIMA0";
 
 UART1.$name                    = "UART_0";
@@ -103,37 +133,6 @@ UART1.peripheral.rxPin.$assign = "PA11";
 UART1.txPinConfig.$name        = "ti_driverlib_gpio_GPIOPinGeneric2";
 UART1.rxPinConfig.$name        = "ti_driverlib_gpio_GPIOPinGeneric3";
 
-const GPIOA  = GPIO.addInstance();
-const GPIOB  = GPIO.addInstance();
-
-GPIOA.$name                          = "AD9910A";
-GPIOA.port                           = "PORTA";
-GPIOA.associatedPins.create(4);
-GPIOA.associatedPins[0].$name        = "PF0";
-GPIOA.associatedPins[0].assignedPin  = "12";
-GPIOA.associatedPins[1].$name        = "PF1";
-GPIOA.associatedPins[1].assignedPin  = "13";
-GPIOA.associatedPins[2].$name        = "DRC";
-GPIOA.associatedPins[2].assignedPin  = "14";
-GPIOA.associatedPins[3].$name        = "DRH";
-GPIOA.associatedPins[3].assignedPin  = "18";
-
-GPIOB.$name                          = "AD9910B";
-GPIOB.port                           = "PORTB";
-GPIOB.associatedPins.create(6);
-GPIOB.associatedPins[0].$name        = "SCK";
-GPIOB.associatedPins[0].assignedPin  = "6";
-GPIOB.associatedPins[1].$name        = "SDI";
-GPIOB.associatedPins[1].assignedPin  = "12";
-GPIOB.associatedPins[2].$name        = "CSN";
-GPIOB.associatedPins[2].assignedPin  = "13";
-GPIOB.associatedPins[3].$name        = "IUP";
-GPIOB.associatedPins[3].assignedPin  = "15";
-GPIOB.associatedPins[4].$name        = "MRT";
-GPIOB.associatedPins[4].assignedPin  = "17";
-GPIOB.associatedPins[5].$name        = "PF2";
-GPIOB.associatedPins[5].assignedPin  = "20";
-
 /**
  * Pinmux solution for unlocked pins/peripherals. This ensures that minor changes to the automatic solver in a future
  * version of the tool will not impact the pinmux you originally saw.  These lines can be completely deleted in order to
@@ -145,11 +144,15 @@ Board.peripheral.$suggestSolution              = "DEBUGSS";
 Board.peripheral.swclkPin.$suggestSolution     = "PA20";
 Board.peripheral.swdioPin.$suggestSolution     = "PA19";
 GPIO1.associatedPins[0].pin.$suggestSolution   = "PA0";
+GPIO2.associatedPins[0].pin.$suggestSolution   = "PA12";
+GPIO2.associatedPins[1].pin.$suggestSolution   = "PA13";
+GPIO2.associatedPins[2].pin.$suggestSolution   = "PA14";
+GPIO2.associatedPins[3].pin.$suggestSolution   = "PA18";
+GPIO3.associatedPins[0].pin.$suggestSolution   = "PB6";
+GPIO3.associatedPins[1].pin.$suggestSolution   = "PB12";
+GPIO3.associatedPins[2].pin.$suggestSolution   = "PB13";
+GPIO3.associatedPins[3].pin.$suggestSolution   = "PB15";
+GPIO3.associatedPins[4].pin.$suggestSolution   = "PB17";
+GPIO3.associatedPins[5].pin.$suggestSolution   = "PB20";
 UART1.peripheral.$suggestSolution              = "UART0";
 UART1.peripheral.txPin.$suggestSolution        = "PA10";
-GPIOA.associatedPins[2].pin.$suggestSolution   = "PA14";
-GPIOB.associatedPins[0].pin.$suggestSolution   = "PB6";
-GPIOB.associatedPins[1].pin.$suggestSolution   = "PB12";
-GPIOB.associatedPins[2].pin.$suggestSolution   = "PB13";
-GPIOB.associatedPins[3].pin.$suggestSolution   = "PB15";
-GPIOB.associatedPins[4].pin.$suggestSolution   = "PB17";

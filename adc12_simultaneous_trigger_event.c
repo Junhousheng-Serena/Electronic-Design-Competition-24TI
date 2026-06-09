@@ -1,33 +1,15 @@
 /*
- * Copyright (c) 2020, Texas Instruments Incorporated
- * All rights reserved.
+ * adc12_simultaneous_trigger_event.c — UGBW 逐点扫频测试
  *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
+ * 流程:
+ *   上电 → 配 DDS+Timer(第0点) → while 循环:
+ *     prepDMA → startCounter → 等 DMA 完成 → stopCounter
+ *     → 打印波形 + VMeas + 状态机
+ *     → 配 DDS+Timer(下一点)  ← 关键: 在计算结束后为下轮做准备
  *
- * *  Redistributions of source code must retain the above copyright
- *    notice, this list of conditions and the following disclaimer.
- *
- * *  Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- *
- * *  Neither the name of Texas Instruments Incorporated nor the names of
- *    its contributors may be used to endorse or promote products derived
- *    from this software without specific prior written permission.
- *
- * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
- * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
- * THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
- * PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
- * CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
- * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
- * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
- * OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON THE ANY OF LIABILITY,
- * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
- * OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE,
- * EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ * 采样率:
+ *   UGBW 扫频: 欠采样, 由频率表逐点决定
+ *   默认: 1MHz (LOAD=3), 留给后续其他指标测量
  */
 
 #include "ti_msp_dl_config.h"
@@ -68,7 +50,6 @@ volatile uint32_t gTick      = 0;
 VMeasAvg_t gAvgCh0;
 VMeasAvg_t gAvgCh1;
 
-/* 定时器时钟 Hz（BUSCLK 32M / DIV_8） */
 #define TIMER_CLK_HZ   4000000UL
 
 static void UART_putString(const char *str)
@@ -91,7 +72,7 @@ static float  gPrevGain    = 1.0f;
 static uint32_t gPrevFreq  = 0;
 
 /*
- * 在定时器启动前配好 DMA (保证本次触发→本次数据)
+ * UGBW_prepDMA: 配 DMA 准备触发, 不启动定时器
  */
 static void UGBW_prepDMA(void)
 {
@@ -109,6 +90,19 @@ static void UGBW_prepDMA(void)
     DL_DMA_enableChannel(DMA, DMA_CH1_CHAN_ID);
 }
 
+/*
+ * 为下一个频点配 DDS 频率 + 定时器采样率
+ * 在计算阶段结束后调用, 留给下轮采集充足的稳定时间
+ */
+static void UGBW_prepNextPoint(int idx)
+{
+    UGBW_FreqPoint_t fp = UGBW_GetFreqPoint(idx);
+    Freq_convert((float)fp.freq);
+    AD9910_Delay_ms(1);
+    UGBW_SetTimerPeriod(fp.load);
+    AD9910_Delay_ms(1);
+}
+
 int main(void)
 {
     char buf[160];
@@ -117,7 +111,7 @@ int main(void)
 
     /* ---- AD9910 初始化 ---- */
     Init_ad9910();
-    Write_Amplitude(50);        
+    Write_Amplitude(50);
 
     /* ---- DMA 源地址 (一次配置, 不变) ---- */
     DL_DMA_setSrcAddr(DMA, DMA_CH0_CHAN_ID,
@@ -128,7 +122,7 @@ int main(void)
     NVIC_EnableIRQ(ADC12_0_INST_INT_IRQN);
     NVIC_EnableIRQ(ADC12_1_INST_INT_IRQN);
 
-    UART_putString("=== UGBW Sweep Test (per-point raw ADC dump) ===\r\n");
+    UART_putString("=== UGBW Sweep Test ===\r\n");
 
     VMeasAvg_Init(&gAvgCh0, 3.3f, 12);
     VMeasAvg_Init(&gAvgCh1, 3.3f, 12);
@@ -136,31 +130,26 @@ int main(void)
     /* ---- 生成频率表 ---- */
     UGBW_GenFreqTable();
 
+    /* ---- 为第一个频点预配 DDS + Timer (保证首次采集正确) ---- */
+    UGBW_prepNextPoint(0);
+
     while (1) {
-        UGBW_FreqPoint_t fp = UGBW_GetFreqPoint(gSweepIdx);
-
         /* =========================================================
-         *  1. 切 DDS 频率
-         * ========================================================= */
-        Freq_convert((float)fp.freq);
-        AD9910_Delay_ms(1);
-
-        /* =========================================================
-         *  2. 配 DMA → 启动定时器 → 等 DMA 完成
-         *     (顺序必须 DMA 先就绪, 再启动触发源)
+         *  1. 配 DMA, 启动定时器, 等采集完成, 立刻停定时器
          * ========================================================= */
         UGBW_prepDMA();
-        UGBW_SetTimerPeriod(fp.load);
-        AD9910_Delay_ms(1);
+        DL_TimerA_startCounter(TIMER_0_INST);
 
         while (gADCDone != 0x03) {
             __WFE();
         }
 
+        DL_TimerA_stopCounter(TIMER_0_INST);
+
         gTick++;
 
         /* =========================================================
-         *  3. 打印 ADC1 原始波形 (一行一个采样值, 看欠采样效果)
+         *  2. 打印 ADC1 原始波形
          * ========================================================= */
         for (int i = 0; i < ADC_BUF_SIZE; i++) {
             sprintf(buf, "%5u\r\n", (unsigned int)gADC1Buf[i]);
@@ -168,15 +157,19 @@ int main(void)
         }
 
         /* =========================================================
-         *  4. VMeas 测幅
+         *  3. VMeas 测幅 + 诊断
          * ========================================================= */
+        UGBW_FreqPoint_t fp = UGBW_GetFreqPoint(gSweepIdx);
+
         VMeasResult_t r1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
 
-        float fs = (float)TIMER_CLK_HZ / (float)(fp.load + 1); 
+        float fs = (float)TIMER_CLK_HZ / (float)(fp.load + 1);
         float fa = UGBW_ComputeAlias((float)fp.freq, fp.load);
 
+        gSampleRate = (uint32_t)(fs + 0.5f);
+
         /* =========================================================
-         *  5. 扫频状态机
+         *  4. 扫频状态机
          * ========================================================= */
         if (gSweepPhase == UGBW_PHASE_REF) {
             /* ---------- 参考幅值 ---------- */
@@ -188,7 +181,7 @@ int main(void)
                 gSweepIdx   = 1;
 
                 sprintf(buf,
-                    "## REF: f=%luHz Vpp_ref=%.0fLSB fs=%.0fkHz alias=%.0fkHz\r\n",
+                    "## REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz alias=%.1fkHz\r\n",
                     (unsigned long)fp.freq, (double)gVppRef,
                     (double)fs / 1000.0, (double)fa / 1000.0);
                 UART_putString(buf);
@@ -204,10 +197,8 @@ int main(void)
                 gain_norm = gPrevGain;
             }
 
-            gSampleRate = (uint32_t)(fs + 0.5f);
-
             sprintf(buf,
-                "#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.0fkHz a=%.0fkHz L=%lu\r\n",
+                "#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
                 gSweepIdx, (unsigned long)fp.freq,
                 (unsigned int)r1.vpp, (double)gain_norm,
                 (double)fs / 1000.0, (double)fa / 1000.0,
@@ -231,7 +222,6 @@ int main(void)
                     (unsigned long)fp.freq, (double)gain_norm);
                 UART_putString(buf);
 
-                /* 重来 */
                 gSweepPhase = UGBW_PHASE_REF;
                 gSweepIdx   = 0;
             } else {
@@ -248,6 +238,12 @@ int main(void)
             }
         }
 
+        /* =========================================================
+         *  5. 为下轮预配 DDS + Timer
+         *     (在下一轮 prepDMA+startCounter 之前完成, 充分稳定)
+         * ========================================================= */
+        UGBW_prepNextPoint(gSweepIdx);
+
         /* ---- 静态功耗: DC均值→ICC (测试期间注释) ---- */
         // {
         //     float rShunt = 30.0f;
@@ -259,10 +255,8 @@ int main(void)
         //     raw0 = VMeas_measure(gADC0Buf, ADC_BUF_SIZE, 3.3f, 12);
         //     raw1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
         //
-        //     gIccP_uA = StaticPwr_LSBtoIcc(raw0.vdc, rShunt, gain,
-        //                                    3.3f, 12);
-        //     gIccN_uA = StaticPwr_LSBtoIcc(raw1.vdc, rShunt, gain,
-        //                                    3.3f, 12);
+        //     gIccP_uA = StaticPwr_LSBtoIcc(raw0.vdc, rShunt, gain, 3.3f, 12);
+        //     gIccN_uA = StaticPwr_LSBtoIcc(raw1.vdc, rShunt, gain, 3.3f, 12);
         //     gPwr_uWp  = StaticPwr_computePower(gIccP_uA, vccP);
         //     gPwr_uWn  = StaticPwr_computePower(gIccN_uA, vccN);
         //     gPwr_uW   = gPwr_uWp + gPwr_uWn;

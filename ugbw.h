@@ -40,9 +40,9 @@ void UGBW_GenFreqTable(void);
 UGBW_FreqPoint_t UGBW_GetFreqPoint(int idx);
 
 /* 动态设置定时器采样率 (period = LOAD 值)
- * UGBW 扫频专用欠采样 Ts=1.1×T, 其他测量恢复 100kHz */
+ * initTimerMode 之后重配 event/publisher, 保证 ADC 触发不丢失 */
 void UGBW_SetTimerPeriod(uint32_t period);
-void UGBW_RestoreSampleRate(void);
+void UGBW_RestoreSampleRate(void);  /* 恢复 1MHz (LOAD=3) */
 
 /* 混叠计算 (诊断用) */
 float UGBW_ComputeAlias(float f_sig, uint32_t load);

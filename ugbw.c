@@ -14,9 +14,9 @@
 #define ADC_BUF_SIZE      1024
 
 /* Alias 周期数范围 (1024 点缓冲区内混叠正弦的完整周期数) */
-#define ALIAS_CYCLES_MIN   35     /* 太少→每周期点数太多, 插值退化 */
-#define ALIAS_CYCLES_MAX   350    /* 太多→每周期点数太少, 噪声淹没峰谷 */
-#define ALIAS_CYCLES_TGT   150    /* 目标值, 约 7 点/周期, 抛物线插值最佳 */
+#define ALIAS_CYCLES_MIN   35
+#define ALIAS_CYCLES_MAX   350
+#define ALIAS_CYCLES_TGT   150
 
 /* ---- 模块状态 ---- */
 static UGBW_FreqPoint_t gFreqTable[UGBW_N_POINTS];
@@ -24,7 +24,24 @@ static uint8_t          gTableReady = 0;
 
 /* ================================================================
  *  定时器控制
+ *
+ *  关键: DL_TimerA_initTimerMode 可能清除 event/publisher 配置,
+ *  之后必须重新 enableEvent + setPublisherChanID, 否则 ADC 无触发
+ *  startTimer = STOP, 由调用方显式 startCounter
  * ================================================================ */
+static void reconfigureTimerEvents(void)
+{
+    DL_TimerA_enableEvent(TIMER_0_INST,
+        DL_TIMERA_EVENT_ROUTE_1, DL_TIMERA_EVENT_ZERO_EVENT);
+    DL_TimerA_setPublisherChanID(TIMER_0_INST,
+        DL_TIMERA_PUBLISHER_INDEX_0, TIMER_0_INST_PUB_0_CH);
+
+    DL_TimerA_enableEvent(TIMER_0_INST,
+        DL_TIMERA_EVENT_ROUTE_2, DL_TIMERA_EVENT_ZERO_EVENT);
+    DL_TimerA_setPublisherChanID(TIMER_0_INST,
+        DL_TIMERA_PUBLISHER_INDEX_1, TIMER_0_INST_PUB_1_CH);
+}
+
 void UGBW_SetTimerPeriod(uint32_t period)
 {
     DL_TimerA_stopCounter(TIMER_0_INST);
@@ -32,19 +49,24 @@ void UGBW_SetTimerPeriod(uint32_t period)
     DL_TimerA_TimerConfig cfg = {0};
     cfg.period     = period;
     cfg.timerMode  = DL_TIMER_TIMER_MODE_PERIODIC;
-    cfg.startTimer = DL_TIMER_START;
+    cfg.startTimer = DL_TIMER_STOP;
     DL_TimerA_initTimerMode(TIMER_0_INST, &cfg);
+
+    reconfigureTimerEvents();
 }
 
+/* 恢复默认采样率 1MHz (LOAD=3) */
 void UGBW_RestoreSampleRate(void)
 {
     DL_TimerA_stopCounter(TIMER_0_INST);
 
     DL_TimerA_TimerConfig cfg = {0};
-    cfg.period     = 39U;
+    cfg.period     = 3U;
     cfg.timerMode  = DL_TIMER_TIMER_MODE_PERIODIC;
-    cfg.startTimer = DL_TIMER_START;
+    cfg.startTimer = DL_TIMER_STOP;
     DL_TimerA_initTimerMode(TIMER_0_INST, &cfg);
+
+    reconfigureTimerEvents();
 }
 
 /* ================================================================
@@ -57,45 +79,31 @@ float UGBW_ComputeAlias(float f_sig, uint32_t load)
     return fabsf(f_sig - (float)k * fs);
 }
 
-/*
- * 评估 LOAD 的混叠质量, 返回 alias 周期数
- *   < 0  : 不可用 (alias 太靠近 DC 或 Nyquist 边界)
- *   >= 0 : 1024 点内的混叠正弦周期数
- */
 static float aliasScore(float f_sig, uint32_t load)
 {
     float fs = (float)TIMER_CLK_HZ / (float)(load + 1);
     int   k  = (int)roundf(f_sig / fs);
     float fa = fabsf(f_sig - (float)k * fs);
 
-    /* 边界检查 */
-    if (fa < 3000.0f) return -1.0f;            /* alias < 3kHz, 几乎直流 */
-    if (fa > fs * 0.5f - 3000.0f) return -1.0f; /* 太靠近 Nyquist */
+    if (fa < 3000.0f) return -1.0f;
+    if (fa > fs * 0.5f - 3000.0f) return -1.0f;
 
-    /* 1024 点内的 alias 周期数 = 1024 * fa / fs */
     float cycles = (float)ADC_BUF_SIZE * fa / fs;
     return cycles;
 }
 
-/*
- * 选 LOAD: 在范围内搜索, 使 alias 周期数尽量接近 ALIAS_CYCLES_TGT
- * 若信号频率也需要微调, 通过 p_freq 返回
- */
 static uint32_t pickLoad(float *p_freq)
 {
     float f_sig = *p_freq;
 
-    /* 理想 LOAD 范围中心: Ts ≈ 1.1×T → fs ≈ f/1.1 */
     int L_center = (int)roundf(TIMER_CLK_HZ * 1.1f / f_sig) - 1;
     if (L_center < 0) L_center = 0;
     if (L_center > 65534) L_center = 65534;
 
-    int    bestL    = -1;
-    float  bestCycles = 0.0f;
-    float  bestDist  = 1e9f;
-    float  bestF     = f_sig;
+    int    bestL      = -1;
+    float  bestDist   = 1e9f;
+    float  bestF      = f_sig;
 
-    /* 搜索范围: L_center ± 15 (覆盖足够多的 LOAD 选择) */
     int L_min = L_center - 15; if (L_min < 1) L_min = 1;
     int L_max = L_center + 15; if (L_max > 65534) L_max = 65534;
 
@@ -108,19 +116,11 @@ static uint32_t pickLoad(float *p_freq)
         if (dist < bestDist) {
             bestDist  = dist;
             bestL     = Lt;
-            bestCycles = cyc;
             bestF     = f_sig;
         }
     }
 
-    /* 若理想频率找到合适 LOAD, 直接返回 */
-    if (bestL >= 0) {
-        *p_freq = bestF;
-        return (uint32_t)bestL;
-    }
-
-    /* 否则微调信号频率: ±0.5% ~ ±3% 步进搜索 */
-    {
+    if (bestL < 0) {
         float offsets[] = { 1.005f, 0.995f, 1.01f, 0.99f, 1.015f, 0.985f,
                             1.02f, 0.98f, 1.025f, 0.975f, 1.03f, 0.97f };
         int nOff = sizeof(offsets) / sizeof(offsets[0]);
@@ -129,7 +129,6 @@ static uint32_t pickLoad(float *p_freq)
             float ft = f_sig * offsets[oi];
             if (ft < (float)UGBW_FREQ_MIN || ft > (float)UGBW_FREQ_MAX)
                 continue;
-            /* 重新计算该频率的 L_center */
             int Lc = (int)roundf(TIMER_CLK_HZ * 1.1f / ft) - 1;
             if (Lc < 0) Lc = 0;
             if (Lc > 65534) Lc = 65534;
@@ -145,34 +144,23 @@ static uint32_t pickLoad(float *p_freq)
                 if (dist < bestDist) {
                     bestDist  = dist;
                     bestL     = Lt;
-                    bestCycles = cyc;
                     bestF     = ft;
                 }
             }
-            if (bestL >= 0 && bestDist < 20.0f) break; /* 够好了 */
+            if (bestL >= 0 && bestDist < 20.0f) break;
         }
     }
 
-    /* 最终回退: 放宽 alias 周期限制, 选最好的 */
     if (bestL < 0) {
         for (int Lt = L_min; Lt <= L_max; Lt++) {
             float cyc = aliasScore(f_sig, (uint32_t)Lt);
             if (cyc < 0.0f) continue;
             float dist = fabsf(cyc - (float)ALIAS_CYCLES_TGT);
-            if (dist < bestDist) {
-                bestDist  = dist;
-                bestL     = Lt;
-                bestCycles = cyc;
-                bestF     = f_sig;
-            }
+            if (dist < bestDist) { bestDist = dist; bestL = Lt; bestF = f_sig; }
         }
     }
 
-    /* 最后的最后: 用 L_center, 不管 alias 质量了 */
-    if (bestL < 0) {
-        bestL = L_center;
-        bestF = f_sig;
-    }
+    if (bestL < 0) { bestL = L_center; bestF = f_sig; }
 
     *p_freq = bestF;
     return (uint32_t)bestL;
@@ -180,7 +168,6 @@ static uint32_t pickLoad(float *p_freq)
 
 /* ================================================================
  *  频率表生成
- *  对数步进 → 每点调用 pickLoad 选最佳 LOAD
  * ================================================================ */
 void UGBW_GenFreqTable(void)
 {
@@ -194,7 +181,7 @@ void UGBW_GenFreqTable(void)
         gFreqTable[i].freq = (uint32_t)(f_use + 0.5f);
         gFreqTable[i].load = load;
 
-        /* 验证输出: fs, alias, cycles */
+        /* 验证输出 */
         {
             float fs = (float)TIMER_CLK_HZ / (float)(load + 1);
             float fa = UGBW_ComputeAlias(f_use, load);
