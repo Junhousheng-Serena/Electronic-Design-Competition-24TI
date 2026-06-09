@@ -36,6 +36,7 @@
 #include "slewrate.h"
 #include "AD9910.h"
 #include "static_pwr.h"
+#include "ugbw.h"
 
 
 #define ADC_BUF_SIZE 1024
@@ -118,6 +119,33 @@ int main(void)
     /* 初始化 vmeas 滑动平均器 (VRef=3.3V, 12-bit ADC) */
     VMeasAvg_Init(&gAvgCh0, 3.3f, 12);
     VMeasAvg_Init(&gAvgCh1, 3.3f, 12);
+
+    /* ---- UGBW 测量 (单位增益带宽) ---- */
+    {
+        UGBW_Result_t ugbw;
+        UGBW_Measure(&ugbw);
+
+        /* 恢复默认状态: 采样率 100kHz + DDS 10kHz */
+        UGBW_RestoreSampleRate();
+        Freq_convert(10000);
+
+        if (ugbw.f_ugbw > 0.0f) {
+            sprintf(buf, "UGBW: %.0f Hz | lo=%luHz(g=%.3f) hi=%luHz(g=%.3f) | n=%lu\r\n",
+                    (double)ugbw.f_ugbw,
+                    (unsigned long)ugbw.f_lo, (double)ugbw.gain_lo,
+                    (unsigned long)ugbw.f_hi, (double)ugbw.gain_hi,
+                    (unsigned long)ugbw.n_measured);
+        } else if (ugbw.n_measured > 0) {
+            sprintf(buf, "UGBW: > %lu Hz (-3dB not reached, swept %lu pts)\r\n",
+                    (unsigned long)UGBW_FREQ_MAX, (unsigned long)ugbw.n_measured);
+        } else {
+            UART_putString("UGBW: NO SIGNAL\r\n");
+            buf[0] = '\0';
+        }
+        if (buf[0] != '\0') {
+            UART_putString(buf);
+        }
+    }
 
     gADCDone = 0;
     gSampMode = 0;
