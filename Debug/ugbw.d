@@ -83,8 +83,7 @@ ugbw.o: ../ugbw.c ../ugbw.h \
  D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/dl_vref.h \
  D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/dl_wwdt.h \
  D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/m0p/dl_interrupt.h \
- D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/m0p/dl_systick.h \
- ../AD9910.h
+ D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/m0p/dl_systick.h
 ../ugbw.h:
 ti_msp_dl_config.h:
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/msp.h:
@@ -169,4 +168,3 @@ D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/dl_vref.h:
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/dl_wwdt.h:
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/m0p/dl_interrupt.h:
 D:/M0/mspm0_sdk_2_10_00_04/source/ti/driverlib/m0p/dl_systick.h:
-../AD9910.h:

@@ -10,20 +10,16 @@
 
 #include <stdint.h>
 
-/* ---- 频率表 ---- */
-typedef struct {
-    uint32_t freq;   /* DDS 输出频率 Hz  */
-    uint32_t load;   /* Timer LOAD 值    */
-} UGBW_FreqPoint_t;
-
+/* ---- 频率表 (纯频率, LOAD 由 fs=f*25/26 动态计算) ---- */
 #define UGBW_N_POINTS  25
 
-/* 预计算频率表 (对数步进 300k→2M, 已微调避开 alias≈0/Nyquist 的点) */
-extern const UGBW_FreqPoint_t gUGBW_FreqTable[UGBW_N_POINTS];
+/* 扫频频率表 (对数步进 300k→2M) */
+extern const uint32_t gUGBW_FreqTable[UGBW_N_POINTS];
 
 /* ---- 定时器控制 ---- */
-void UGBW_SetTimerPeriod(uint32_t period);
-void UGBW_RestoreSampleRate(void);  /* 恢复 1MHz (LOAD=3) */
+uint32_t UGBW_ComputeLoad(uint32_t freq);        /* 按 fs=f*25/26 计算 Timer LOAD */
+void     UGBW_SetTimerPeriod(uint32_t period);
+void     UGBW_RestoreSampleRate(void);            /* 恢复 1MHz (LOAD=3) */
 
 /* 混叠计算 (诊断用) */
 float UGBW_ComputeAlias(float f_sig, uint32_t load);
