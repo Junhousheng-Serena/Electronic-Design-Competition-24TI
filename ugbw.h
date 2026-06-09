@@ -2,10 +2,9 @@
  * ugbw.h — 单位增益带宽测量模块
  *
  * 测量原理:
- *   运放接成单位增益(跟随器), AD9910 输出 200mVpp 正弦波
- *   ADC0 直采 DDS 输出作参考, ADC1 采运放输出
- *   双通道比值法: gain = Vpp_CH1 / Vpp_CH0, 低频归一化
- *   对数扫频 10k~2M, 找到 gain 降至 0.707 的第一个频点
+ *   运放接成单位增益(跟随器), AD9910 输出正弦波馈入运放
+ *   ADC1 单路采运放输出, 以最低频点 Vpp 为基准
+ *   对数扫频 10k~2M, 找到 Vpp 降至 0.707×基准 的第一个频点
  *   线性插值精确定位 -3dB 频率点
  *
  * 采样策略 (动态):
@@ -36,8 +35,8 @@ typedef struct {
     float    f_ugbw;         /* 单位增益带宽 Hz, 0 表示未找到 */
     uint32_t f_lo;           /* -3dB 点左侧频率 Hz  */
     uint32_t f_hi;           /* -3dB 点右侧频率 Hz  */
-    float    gain_lo;        /* f_lo 处归一化增益 (≥0.707) */
-    float    gain_hi;        /* f_hi 处归一化增益 (<0.707) */
+    float    gain_lo;        /* f_lo 处归一化幅值 (≥0.707) */
+    float    gain_hi;        /* f_hi 处归一化幅值 (<0.707) */
     uint32_t n_measured;     /* 实际测量的频点数   */
 } UGBW_Result_t;
 
@@ -48,17 +47,18 @@ typedef struct {
  *   - ADC DMA 已初始化 (SYSCFG_DL_init 已调用)
  *   - AD9910 已初始化 (Init_ad9910 已调用)
  *   - 运放已接成单位增益配置
+ *   - AD9910 幅度已设置好 (Write_Amplitude)
  *
  * 过程:
  *   1. 生成对数步进频率表 (含混叠规避)
- *   2. 在最低频点测量参考增益 gain_ref
+ *   2. 在最低频点测量参考幅值 Vpp_ref
  *   3. 逐频点扫频, 动态切换 DDS 频率和 ADC 采样率
- *   4. 找到第一个 gain_norm < 0.707 的点, 线性插值
+ *   4. 找到第一个 Vpp/Vpp_ref < 0.707 的点, 线性插值
  *
  * 副作用:
  *   - 修改 TIMER LOAD 值 (采样率), 调用后需恢复
  *   - 修改 AD9910 频率
- *   - 使用 gADC0Buf / gADC1Buf (会覆盖 DMA 缓冲内容)
+ *   - 使用 gADC1Buf (会覆盖 DMA 缓冲内容)
  */
 void UGBW_Measure(UGBW_Result_t *result);
 

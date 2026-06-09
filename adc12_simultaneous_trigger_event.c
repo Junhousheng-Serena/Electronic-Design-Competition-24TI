@@ -70,10 +70,6 @@ VMeasAvg_t gAvgCh1;
 
 /* ---- 采样率档位 ---- */
 #define SRATE_MAX      100000UL  /* 100k — 最高（当前 TIMER/AFE 上限） */
-#define SRATE_HIGH      50000UL
-#define SRATE_MEDIUM    20000UL
-#define SRATE_LOW       10000UL
-#define SRATE_MIN        2000UL
 
 /* 定时器时钟 Hz（BUSCLK 32M / DIV_8） */
 #define TIMER_CLK_HZ   4000000UL
@@ -94,7 +90,7 @@ int main(void)
     /* ---- AD9910 初始化 + 测试信号 ---- */
     Init_ad9910();
     Freq_convert(10000);         /* 10kHz 正弦 */
-    Write_Amplitude(0);        /* 200mVpp */
+    Write_Amplitude(500);        /* 200mVpp */
 
     /* 手动启动定时器（syscfg 生成的配置 .startTimer = DL_TIMER_STOP） */
     DL_TimerA_startCounter(TIMER_0_INST);
