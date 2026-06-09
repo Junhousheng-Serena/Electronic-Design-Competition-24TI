@@ -10,25 +10,19 @@
 
 #include <stdint.h>
 
-/* ---- 扫频范围 ---- */
-#define UGBW_FREQ_MIN       10000UL
-#define UGBW_FREQ_MAX       2000000UL
-#define UGBW_FREQ_THRESH    50000UL
-#define UGBW_N_POINTS        30
+#define UGBW_FREQ_MIN     10000UL
+#define UGBW_FREQ_MAX     2000000UL
+#define UGBW_FREQ_THRESH  50000UL
+#define UGBW_N_POINTS      30
 
-/* ---- 混叠判据 ---- */
-#define UGBW_ALIAS_MIN      3000.0f
-#define UGBW_ALIAS_MARGIN   2000.0f
+#define UGBW_ALIAS_MIN    3000.0f
+#define UGBW_ALIAS_MARGIN 2000.0f
 
-/* ---- 每个频点的测量快照 (CCS debug 直接观察) ---- */
+/* ---- 扫频频点 ---- */
 typedef struct {
-    uint32_t freq;          /* DDS 频率 Hz     */
-    uint32_t load;          /* Timer LOAD 值   */
-    uint32_t fs_hz;         /* 实际采样率 Hz   */
-    uint32_t alias_hz;      /* 混叠频率 Hz     */
-    uint32_t vpp;           /* ADC1 测到 Vpp (LSB) */
-    float    gain_norm;     /* 归一化增益        */
-} UGBW_PointSnap_t;
+    uint32_t freq;
+    uint32_t load;
+} UGBW_FreqPoint_t;
 
 /* ---- 最终结果 ---- */
 typedef struct {
@@ -40,11 +34,20 @@ typedef struct {
     uint32_t n_measured;
 } UGBW_Result_t;
 
-/* CCS Debug 视图: 观察 gUGBW_Snap[0..29] 看每个频点 */
-extern volatile UGBW_PointSnap_t gUGBW_Snap[UGBW_N_POINTS];
-extern volatile uint8_t          gUGBW_SnapCount;
+/*
+ * 生成频率表 (上电调用一次)
+ * 结果可通过 UGBW_GetFreqPoint(idx) 访问
+ */
+void UGBW_GenFreqTable(void);
 
-void UGBW_Measure(UGBW_Result_t *result);
+/* 获取第 idx 个频点 */
+UGBW_FreqPoint_t UGBW_GetFreqPoint(int idx);
+
+/* 动态设置定时器采样率 (period = LOAD 值) */
+void UGBW_SetTimerPeriod(uint32_t period);
 void UGBW_RestoreSampleRate(void);
+
+/* 混叠计算 (诊断用) */
+float UGBW_ComputeAlias(float f_sig, uint32_t load);
 
 #endif /* UGBW_H */

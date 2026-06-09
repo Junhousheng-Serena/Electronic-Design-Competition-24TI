@@ -5,6 +5,7 @@
 "./agc.o"
 "./slewrate.o"
 "./static_pwr.o"
+"./ugbw.o"
 "./vmeas.o"
 -l"./device_linker.cmd"
 -ldevice.cmd.genlibs

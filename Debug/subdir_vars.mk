@@ -16,6 +16,7 @@ D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlan
 ../agc.c \
 ../slewrate.c \
 ../static_pwr.c \
+../ugbw.c \
 ../vmeas.c 
 
 GEN_CMDS += \
@@ -34,6 +35,7 @@ C_DEPS += \
 ./agc.d \
 ./slewrate.d \
 ./static_pwr.d \
+./ugbw.d \
 ./vmeas.d 
 
 GEN_OPTS += \
@@ -47,6 +49,7 @@ OBJS += \
 ./agc.o \
 ./slewrate.o \
 ./static_pwr.o \
+./ugbw.o \
 ./vmeas.o 
 
 GEN_MISC_FILES += \
@@ -62,6 +65,7 @@ OBJS__QUOTED += \
 "agc.o" \
 "slewrate.o" \
 "static_pwr.o" \
+"ugbw.o" \
 "vmeas.o" 
 
 GEN_MISC_FILES__QUOTED += \
@@ -77,6 +81,7 @@ C_DEPS__QUOTED += \
 "agc.d" \
 "slewrate.d" \
 "static_pwr.d" \
+"ugbw.d" \
 "vmeas.d" 
 
 GEN_FILES__QUOTED += \
@@ -91,6 +96,7 @@ C_SRCS__QUOTED += \
 "../agc.c" \
 "../slewrate.c" \
 "../static_pwr.c" \
+"../ugbw.c" \
 "../vmeas.c" 
 
 SYSCFG_SRCS__QUOTED += \
