@@ -65,22 +65,21 @@ static void reconfigureTimerEvents(void)
  *  UGBW_ComputeLoad: 按 fs = f × 25/26 计算 Timer LOAD 值
  *
  *  LOAD+1 = TIMER_CLK / fs = TIMER_CLK × 26 / (25 × f)
- *  量化取整后检查: 若 fs ≥ f 则 LOAD+1 (保证严格欠采样)
+ *  整数除法向下取整, LOAD 偏小即 fs 偏高;
+ *  后续 while 修正: 若 fs ≥ f 则 LOAD+1 (保证严格欠采样)
  * ================================================================ */
 uint32_t UGBW_ComputeLoad(uint32_t freq)
 {
-    /* 目标: LOAD+1 = round(TIMER_CLK * 26 / (25 * freq)) */
-    uint32_t load_plus_1 = (uint32_t)(
-        (float)TIMER_CLK_HZ * 26.0f / (25.0f * (float)freq) + 0.5f);
+    /* LOAD+1 = TIMER_CLK * 26 / (25 * freq) */
+    uint32_t load = (TIMER_CLK_HZ * 26UL) / (25UL * freq);
 
-    if (load_plus_1 < 2U) {
-        load_plus_1 = 2U;   /* 最小分频, fs_max = 2MHz */
+    if (load < 2UL) {
+        load = 2UL;   /* 最小分频, fs_max = 2MHz */
     }
+    load -= 1UL;
 
-    uint32_t load = load_plus_1 - 1U;
-
-    /* 保证严格欠采样: fs < f */
-    while (TIMER_CLK_HZ / (load + 1U) >= freq) {
+    /* 保证严格欠采样: TIMER_CLK/(LOAD+1) < freq */
+    while (TIMER_CLK_HZ / (load + 1UL) >= freq) {
         load++;
     }
 

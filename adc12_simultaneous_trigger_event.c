@@ -94,6 +94,7 @@ static void UGBW_prepDMA(void)
  * 为下一个频点配 DDS 频率 + 定时器采样率
  * 在计算阶段结束后调用, 留给下轮采集充足的稳定时间
  * LOAD = UGBW_ComputeLoad(freq), 即 fs = f × 25/26
+ * 用 DL_TimerA_setLoadValue 直接改 LOAD 寄存器, 不做 initTimerMode 全量重配
  */
 static void UGBW_prepNextPoint(int idx)
 {
@@ -102,7 +103,7 @@ static void UGBW_prepNextPoint(int idx)
 
     Freq_convert((float)freq);
     AD9910_Delay_ms(1);
-    UGBW_SetTimerPeriod(load);
+    DL_TimerA_setLoadValue(TIMER_0_INST, load);
     AD9910_Delay_ms(1);
 }
 
