@@ -247,6 +247,40 @@ int main(void)
                 }
             }
         }
+
+        /* ---- 静态功耗: DC均值→ICC (测试期间注释) ---- */
+        // {
+        //     float rShunt = 30.0f;
+        //     float gain   = 600.0f;
+        //     float vccP   = 12.0f;
+        //     float vccN   = 12.0f;
+        //
+        //     VMeasResult_t raw0, raw1;
+        //     raw0 = VMeas_measure(gADC0Buf, ADC_BUF_SIZE, 3.3f, 12);
+        //     raw1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
+        //
+        //     gIccP_uA = StaticPwr_LSBtoIcc(raw0.vdc, rShunt, gain,
+        //                                    3.3f, 12);
+        //     gIccN_uA = StaticPwr_LSBtoIcc(raw1.vdc, rShunt, gain,
+        //                                    3.3f, 12);
+        //     gPwr_uWp  = StaticPwr_computePower(gIccP_uA, vccP);
+        //     gPwr_uWn  = StaticPwr_computePower(gIccN_uA, vccN);
+        //     gPwr_uW   = gPwr_uWp + gPwr_uWn;
+        // }
+
+        /* ---- 压摆率 (过零点斜率法) (测试期间注释) ---- */
+        // {
+        //     VMeasResult_t raw0, raw1;
+        //     raw0 = VMeas_measure(gADC0Buf, ADC_BUF_SIZE, 3.3f, 12);
+        //     raw1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
+        //
+        //     uint32_t slope0 = SlewRate_zeroCrossSlope(gADC0Buf,
+        //                             ADC_BUF_SIZE, raw0.vdc);
+        //     uint32_t slope1 = SlewRate_zeroCrossSlope(gADC1Buf,
+        //                             ADC_BUF_SIZE, raw1.vdc);
+        //     gSR0_x100 = SlewRate_slopeToSR(slope0, gSampleRate, 3.3f, 12);
+        //     gSR1_x100 = SlewRate_slopeToSR(slope1, gSampleRate, 3.3f, 12);
+        // }
     }
 }
 
