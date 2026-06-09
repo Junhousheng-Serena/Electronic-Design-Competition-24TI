@@ -126,22 +126,20 @@ int main(void)
 
     /* ---- UGBW 频率表已预定义 (gUGBW_FreqTable[]) ---- */
 
-    /* ---- 为第一个频点预配 DDS + Timer (保证首次采集正确) ---- */
+    /* ---- 首次采集: 预配 DDS+Timer → DMA → 启动定时器 ---- */
     UGBW_prepNextPoint(0);
+    UGBW_prepDMA();
+    DL_TimerA_startCounter(TIMER_0_INST);
 
     while (1) {
         /* =========================================================
-         *  1. 配 DMA, 启动定时器, 等采集完成, 立刻停定时器
+         *  1. 等待 DMA 完成 → 立刻停定时器
+         *     (采集在上轮末尾已启动, 这里只等结果)
          * ========================================================= */
-        UGBW_prepDMA();
-        DL_TimerA_startCounter(TIMER_0_INST);
-
         while (gADCDone != 0x03) {
             __WFE();
         }
-
         DL_TimerA_stopCounter(TIMER_0_INST);
-
         gTick++;
 
         /* =========================================================
@@ -168,7 +166,6 @@ int main(void)
          *  4. 扫频状态机
          * ========================================================= */
         if (gSweepPhase == UGBW_PHASE_REF) {
-            /* ---------- 参考幅值 ---------- */
             if (r1.vpp > 0) {
                 gVppRef    = (float)r1.vpp;
                 gPrevGain  = 1.0f;
@@ -185,7 +182,6 @@ int main(void)
                 UART_putString("## ERR: no signal at ref freq!\r\n");
             }
         } else {
-            /* ---------- 扫频 ---------- */
             float gain_norm;
             if (r1.vpp > 0 && gVppRef > 1.0f) {
                 gain_norm = (float)r1.vpp / gVppRef;
@@ -201,7 +197,6 @@ int main(void)
                 (unsigned long)fp.load);
             UART_putString(buf);
 
-            /* -3dB 检测 */
             if (gain_norm < 0.707f && gPrevGain >= 0.707f && gSweepIdx > 0) {
                 float f_ugbw;
                 if (gain_norm < gPrevGain) {
@@ -235,10 +230,12 @@ int main(void)
         }
 
         /* =========================================================
-         *  5. 为下轮预配 DDS + Timer
-         *     (在下一轮 prepDMA+startCounter 之前完成, 充分稳定)
+         *  5. 准备下一次采集: DDS→Timer→DMA→启动定时器
+         *     定时器在计算/UART期间持续运行, 触发下轮采集
          * ========================================================= */
         UGBW_prepNextPoint(gSweepIdx);
+        UGBW_prepDMA();
+        DL_TimerA_startCounter(TIMER_0_INST);
 
         /* ---- 静态功耗: DC均值→ICC (测试期间注释) ---- */
         // {
