@@ -14,9 +14,6 @@
 #define UGBW_FREQ_MAX     2000000UL
 #define UGBW_N_POINTS      25
 
-#define UGBW_ALIAS_MIN    3000.0f
-#define UGBW_ALIAS_MARGIN 2000.0f
-
 /* ---- 扫频频点 ---- */
 typedef struct {
     uint32_t freq;

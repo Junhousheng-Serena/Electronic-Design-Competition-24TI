@@ -117,7 +117,7 @@ int main(void)
 
     /* ---- AD9910 初始化 ---- */
     Init_ad9910();
-    Write_Amplitude(500);        /* 200mVpp */
+    Write_Amplitude(50);        
 
     /* ---- DMA 源地址 (一次配置, 不变) ---- */
     DL_DMA_setSrcAddr(DMA, DMA_CH0_CHAN_ID,
@@ -172,7 +172,7 @@ int main(void)
          * ========================================================= */
         VMeasResult_t r1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
 
-        float fs = (float)TIMER_CLK_HZ / (float)(fp.load + 1);
+        float fs = (float)TIMER_CLK_HZ / (float)(fp.load + 1); 
         float fa = UGBW_ComputeAlias((float)fp.freq, fp.load);
 
         /* =========================================================
