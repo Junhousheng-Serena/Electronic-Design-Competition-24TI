@@ -65,21 +65,35 @@ static void reconfigureTimerEvents(void)
  *  UGBW_ComputeLoad: 按 fs = f × 25/26 计算 Timer LOAD 值
  *
  *  LOAD+1 = TIMER_CLK / fs = TIMER_CLK × 26 / (25 × f)
- *  整数除法向下取整, LOAD 偏小即 fs 偏高;
- *  后续 while 修正: 若 fs ≥ f 则 LOAD+1 (保证严格欠采样)
+ *
+ *  步骤:
+ *   1. 四舍五入到最近整数 LOAD+1
+ *   2. 保证 LOAD+1 ≥ 2 (fs_max = 2MHz)
+ *   3. 保证严格欠采样: fs < f
+ *   4. 防 alias 过近: 若 fs/f > 0.97 则 LOAD+1 (alias 不能太靠近 0)
  * ================================================================ */
 uint32_t UGBW_ComputeLoad(uint32_t freq)
 {
-    /* LOAD+1 = TIMER_CLK * 26 / (25 * freq) */
-    uint32_t load = (TIMER_CLK_HZ * 26UL) / (25UL * freq);
+    uint32_t num, den, load;
+
+    /* LOAD+1 = round(TIMER_CLK * 26 / (25 * freq)) */
+    num = TIMER_CLK_HZ * 26UL;
+    den = 25UL * freq;
+    load = (num + den / 2UL) / den;   /* 四舍五入 */
 
     if (load < 2UL) {
         load = 2UL;   /* 最小分频, fs_max = 2MHz */
     }
     load -= 1UL;
 
-    /* 保证严格欠采样: TIMER_CLK/(LOAD+1) < freq */
+    /* 保证严格欠采样: TIMER_CLK / (LOAD+1) < freq */
     while (TIMER_CLK_HZ / (load + 1UL) >= freq) {
+        load++;
+    }
+
+    /* 防 alias 过近 0: 若 fs/f > 0.97 则 LOAD+1
+     *   TIMER_CLK * 100 > (LOAD+1) * freq * 97  ⇔  fs/f > 0.97 */
+    if (TIMER_CLK_HZ * 100UL > (load + 1UL) * freq * 97UL) {
         load++;
     }
 
