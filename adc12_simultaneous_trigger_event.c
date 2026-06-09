@@ -96,10 +96,9 @@ static void UGBW_prepDMA(void)
  */
 static void UGBW_prepNextPoint(int idx)
 {
-    UGBW_FreqPoint_t fp = UGBW_GetFreqPoint(idx);
-    Freq_convert((float)fp.freq);
+    Freq_convert((float)gUGBW_FreqTable[idx].freq);
     AD9910_Delay_ms(1);
-    UGBW_SetTimerPeriod(fp.load);
+    UGBW_SetTimerPeriod(gUGBW_FreqTable[idx].load);
     AD9910_Delay_ms(1);
 }
 
@@ -122,13 +121,10 @@ int main(void)
     NVIC_EnableIRQ(ADC12_0_INST_INT_IRQN);
     NVIC_EnableIRQ(ADC12_1_INST_INT_IRQN);
 
-    UART_putString("=== UGBW Sweep Test ===\r\n");
-
     VMeasAvg_Init(&gAvgCh0, 3.3f, 12);
     VMeasAvg_Init(&gAvgCh1, 3.3f, 12);
 
-    /* ---- 生成频率表 ---- */
-    UGBW_GenFreqTable();
+    /* ---- UGBW 频率表已预定义 (gUGBW_FreqTable[]) ---- */
 
     /* ---- 为第一个频点预配 DDS + Timer (保证首次采集正确) ---- */
     UGBW_prepNextPoint(0);
@@ -159,7 +155,7 @@ int main(void)
         /* =========================================================
          *  3. VMeas 测幅 + 诊断
          * ========================================================= */
-        UGBW_FreqPoint_t fp = UGBW_GetFreqPoint(gSweepIdx);
+        UGBW_FreqPoint_t fp = gUGBW_FreqTable[gSweepIdx];
 
         VMeasResult_t r1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
 

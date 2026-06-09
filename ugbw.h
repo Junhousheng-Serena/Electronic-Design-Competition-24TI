@@ -2,7 +2,7 @@
  * ugbw.h — 单位增益带宽测量模块
  *
  * 单路 ADC1 采运放输出, 低频点自参考
- * 扫频 300k~2M, 统一欠采样 Ts=1.1×T, 混叠规避
+ * 扫频 300k~2M, 统一欠采样, 预计算频率表避免运行时混叠陷阱
  */
 
 #ifndef UGBW_H
@@ -10,37 +10,18 @@
 
 #include <stdint.h>
 
-#define UGBW_FREQ_MIN     300000UL
-#define UGBW_FREQ_MAX     2000000UL
-#define UGBW_N_POINTS      25
-
-/* ---- 扫频频点 ---- */
+/* ---- 频率表 ---- */
 typedef struct {
-    uint32_t freq;
-    uint32_t load;
+    uint32_t freq;   /* DDS 输出频率 Hz  */
+    uint32_t load;   /* Timer LOAD 值    */
 } UGBW_FreqPoint_t;
 
-/* ---- 最终结果 ---- */
-typedef struct {
-    float    f_ugbw;
-    uint32_t f_lo;
-    uint32_t f_hi;
-    float    gain_lo;
-    float    gain_hi;
-    uint32_t n_measured;
-} UGBW_Result_t;
+#define UGBW_N_POINTS  25
 
-/*
- * 生成频率表 (上电调用一次)
- * 结果可通过 UGBW_GetFreqPoint(idx) 访问
- */
-void UGBW_GenFreqTable(void);
+/* 预计算频率表 (对数步进 300k→2M, 已微调避开 alias≈0/Nyquist 的点) */
+extern const UGBW_FreqPoint_t gUGBW_FreqTable[UGBW_N_POINTS];
 
-/* 获取第 idx 个频点 */
-UGBW_FreqPoint_t UGBW_GetFreqPoint(int idx);
-
-/* 动态设置定时器采样率 (period = LOAD 值)
- * initTimerMode 之后重配 event/publisher, 保证 ADC 触发不丢失 */
+/* ---- 定时器控制 ---- */
 void UGBW_SetTimerPeriod(uint32_t period);
 void UGBW_RestoreSampleRate(void);  /* 恢复 1MHz (LOAD=3) */
 
