@@ -1,7 +1,7 @@
 ******************************************************************************
             TI ARM Clang Linker PC v4.0.4                      
 ******************************************************************************
->> Linked Tue Jun  9 19:54:22 2026
+>> Linked Tue Jun  9 19:58:33 2026
 
 OUTPUT FILE NAME:   <adc12_simultaneous_trigger_event_LP_MSPM0G3507_nortos_ticlang.out>
 ENTRY POINT SYMBOL: "_c_int00_noargs"  address: 000042e5

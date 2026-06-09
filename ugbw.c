@@ -73,48 +73,42 @@ void UGBW_GenFreqTable(void)
         float    f_use   = f_ideal;
         uint32_t load;
 
-        if (f_ideal < (float)UGBW_FREQ_THRESH) {
-            float fs_target = 25.0f * f_ideal;
-            int   L         = (int)roundf((float)TIMER_CLK_HZ / fs_target) - 1;
-            if (L < 0) L = 0;
-            load = (uint32_t)L;
-        } else {
-            int L0 = (int)roundf(4.4e6f / f_ideal) - 1;
-            if (L0 < 0) L0 = 0;
-            if (L0 > 65535) L0 = 65535;
+        /* 统一欠采样: Ts = 1.1×T → fs = f/1.1 → L = round(4.4M/f) - 1 */
+        int L0 = (int)roundf(4.4e6f / f_ideal) - 1;
+        if (L0 < 0) L0 = 0;
+        if (L0 > 65535) L0 = 65535;
 
-            int   bestL = -1;
-            float bestF = f_ideal;
+        int   bestL = -1;
+        float bestF = f_ideal;
 
-            for (int dL = -2; dL <= 2 && bestL < 0; dL++) {
-                int Lt = L0 + dL;
-                if (Lt < 0 || Lt > 65535) continue;
-                if (aliasOk(f_ideal, (uint32_t)Lt)) {
-                    bestL = Lt; bestF = f_ideal;
-                }
+        for (int dL = -2; dL <= 2 && bestL < 0; dL++) {
+            int Lt = L0 + dL;
+            if (Lt < 0 || Lt > 65535) continue;
+            if (aliasOk(f_ideal, (uint32_t)Lt)) {
+                bestL = Lt; bestF = f_ideal;
             }
+        }
 
-            if (bestL < 0) {
-                float offsets[] = {1.005f,0.995f,1.01f,0.99f,1.015f,0.985f};
-                int nOff = sizeof(offsets)/sizeof(offsets[0]);
-                for (int oi = 0; oi < nOff && bestL < 0; oi++) {
-                    float ft = f_ideal * offsets[oi];
-                    if (ft < (float)UGBW_FREQ_MIN || ft > (float)UGBW_FREQ_MAX)
-                        continue;
-                    for (int dL = -2; dL <= 2 && bestL < 0; dL++) {
-                        int Lt = L0 + dL;
-                        if (Lt < 0 || Lt > 65535) continue;
-                        if (aliasOk(ft, (uint32_t)Lt)) {
-                            bestL = Lt; bestF = ft;
-                        }
+        if (bestL < 0) {
+            float offsets[] = {1.005f,0.995f,1.01f,0.99f,1.015f,0.985f};
+            int nOff = sizeof(offsets)/sizeof(offsets[0]);
+            for (int oi = 0; oi < nOff && bestL < 0; oi++) {
+                float ft = f_ideal * offsets[oi];
+                if (ft < (float)UGBW_FREQ_MIN || ft > (float)UGBW_FREQ_MAX)
+                    continue;
+                for (int dL = -2; dL <= 2 && bestL < 0; dL++) {
+                    int Lt = L0 + dL;
+                    if (Lt < 0 || Lt > 65535) continue;
+                    if (aliasOk(ft, (uint32_t)Lt)) {
+                        bestL = Lt; bestF = ft;
                     }
                 }
             }
-
-            if (bestL < 0) { bestL = L0; bestF = f_ideal; }
-            load = (uint32_t)bestL;
-            f_use = bestF;
         }
+
+        if (bestL < 0) { bestL = L0; bestF = f_ideal; }
+        load = (uint32_t)bestL;
+        f_use = bestF;
 
         gFreqTable[i].freq = (uint32_t)(f_use + 0.5f);
         gFreqTable[i].load = load;

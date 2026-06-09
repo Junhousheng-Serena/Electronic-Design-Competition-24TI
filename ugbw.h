@@ -2,7 +2,7 @@
  * ugbw.h — 单位增益带宽测量模块
  *
  * 单路 ADC1 采运放输出, 低频点自参考
- * 扫频 10k~2M, 动态采样率避免混叠
+ * 扫频 300k~2M, 统一欠采样 Ts=1.1×T, 混叠规避
  */
 
 #ifndef UGBW_H
@@ -10,10 +10,9 @@
 
 #include <stdint.h>
 
-#define UGBW_FREQ_MIN     10000UL
+#define UGBW_FREQ_MIN     300000UL
 #define UGBW_FREQ_MAX     2000000UL
-#define UGBW_FREQ_THRESH  50000UL
-#define UGBW_N_POINTS      30
+#define UGBW_N_POINTS      25
 
 #define UGBW_ALIAS_MIN    3000.0f
 #define UGBW_ALIAS_MARGIN 2000.0f
@@ -43,7 +42,8 @@ void UGBW_GenFreqTable(void);
 /* 获取第 idx 个频点 */
 UGBW_FreqPoint_t UGBW_GetFreqPoint(int idx);
 
-/* 动态设置定时器采样率 (period = LOAD 值) */
+/* 动态设置定时器采样率 (period = LOAD 值)
+ * UGBW 扫频专用欠采样 Ts=1.1×T, 其他测量恢复 100kHz */
 void UGBW_SetTimerPeriod(uint32_t period);
 void UGBW_RestoreSampleRate(void);
 
