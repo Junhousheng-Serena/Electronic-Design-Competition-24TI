@@ -124,7 +124,7 @@ int main(void)
     uint32_t diag_load   = TIMA0->COUNTERREGS.LOAD;
     uint32_t diag_ctrctl = TIMA0->COUNTERREGS.CTRCTL;
     uint32_t diag_cclkctl= TIMA0->COMMONREGS.CCLKCTL;
-    uint32_t diag_cps    = TIMA0->COUNTERREGS.CPS;
+    uint32_t diag_cps    = TIMA0->COMMONREGS.CPS;
 
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
     Init_ad9910();
@@ -174,7 +174,7 @@ int main(void)
             (unsigned long)TIMA0->COUNTERREGS.LOAD,
             (unsigned long)TIMA0->COUNTERREGS.CTRCTL,
             (unsigned long)TIMA0->COMMONREGS.CCLKCTL,
-            (unsigned long)TIMA0->COUNTERREGS.CPS,
+            (unsigned long)TIMA0->COMMONREGS.CPS,
             (double)((float)TIMER_CLK_HZ / (float)(TIMA0->COUNTERREGS.LOAD + 1)) / 1000.0);
         UART_putString(buf);
 
