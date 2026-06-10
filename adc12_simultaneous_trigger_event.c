@@ -164,34 +164,105 @@ int main(void)
         /* =========================================================
          *  2. 打印 ADC1 原始波形
          * ========================================================= */
-        for (int i = 0; i < ADC_BUF_SIZE; i++) {
-            sprintf(buf, "%5u\r\n", (unsigned int)gADC1Buf[i]);
-            UART_putString(buf);
-        }
+        // for (int i = 0; i < ADC_BUF_SIZE; i++) {
+        //     sprintf(buf, "%5u\r\n", (unsigned int)gADC1Buf[i]);
+        //     UART_putString(buf);
+        // }
 
         /* =========================================================
          *  3. 诊断: dump TIMA0 硬件寄存器
          * ========================================================= */
-        sprintf(buf, "# LOAD=%lu CTRCTL=0x%08lX CCLKCTL=0x%08lX CPS=%lu fs=%.1fkHz\r\n",
-            (unsigned long)TIMA0->COUNTERREGS.LOAD,
-            (unsigned long)TIMA0->COUNTERREGS.CTRCTL,
-            (unsigned long)TIMA0->COMMONREGS.CCLKCTL,
-            (unsigned long)TIMA0->COMMONREGS.CPS,
-            (double)((float)TIMER_CLK_HZ / (float)(TIMA0->COUNTERREGS.LOAD + 1)) / 1000.0);
-        UART_putString(buf);
+        // sprintf(buf, "# LOAD=%lu CTRCTL=0x%08lX CCLKCTL=0x%08lX CPS=%lu fs=%.1fkHz\r\n",
+        //     (unsigned long)TIMA0->COUNTERREGS.LOAD,
+        //     (unsigned long)TIMA0->COUNTERREGS.CTRCTL,
+        //     (unsigned long)TIMA0->COMMONREGS.CCLKCTL,
+        //     (unsigned long)TIMA0->COMMONREGS.CPS,
+        //     (double)((float)TIMER_CLK_HZ / (float)(TIMA0->COUNTERREGS.LOAD + 1)) / 1000.0);
+        // UART_putString(buf);
 
         /* =========================================================
-         *  4. VMeas 测幅
+         *  4. VMeas 测幅 + UGBW 扫频状态机
          * ========================================================= */
-        uint32_t freq_test = gUGBW_FreqTable[gSweepIdx];
-        uint32_t load_test = TIMA0->COUNTERREGS.LOAD;
-        float fs_test = (float)TIMER_CLK_HZ / (float)(load_test + 1);
+        uint32_t freq_cur = gUGBW_FreqTable[gSweepIdx];
+        uint32_t load_cur = TIMA0->COUNTERREGS.LOAD;
+        float fs_cur = (float)TIMER_CLK_HZ / (float)(load_cur + 1);
+        float fa_cur = UGBW_ComputeAlias((float)freq_cur, load_cur);
 
         VMeasResult_t r1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
+        gSampleRate = (uint32_t)(fs_cur + 0.5f);
 
-        gSampleRate = (uint32_t)(fs_test + 0.5f);
+        /* ---- 更新调试变量 ---- */
+        gVpp1      = r1.vpp;
+        gFreq1_x100 = (uint32_t)((float)freq_cur / 100.0f + 0.5f);
 
-        /* ---- 静态功耗: DC均值→ICC (测试期间注释) ---- */
+        /* ==== UGBW 状态机: 低频自参考, -3dB 内插截止频率 ==== */
+        if (gSweepPhase == UGBW_PHASE_REF) {
+            if (r1.vpp > 0) {
+                gVppRef     = (float)r1.vpp;
+                gPrevGain   = 1.0f;
+                gPrevFreq   = freq_cur;
+                gSweepPhase = UGBW_PHASE_SWEEP;
+                gSweepIdx   = 1;
+
+                sprintf(buf,
+                    "## REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz alias=%.1fkHz\r\n",
+                    (unsigned long)freq_cur, (double)gVppRef,
+                    (double)fs_cur / 1000.0, (double)fa_cur / 1000.0);
+                UART_putString(buf);
+            } else {
+                UART_putString("## ERR: no signal at ref freq!\r\n");
+            }
+        } else {  /* UGBW_PHASE_SWEEP */
+            float gain_norm;
+            if (r1.vpp > 0 && gVppRef > 1.0f) {
+                gain_norm = (float)r1.vpp / gVppRef;
+            } else {
+                gain_norm = gPrevGain;
+            }
+
+            sprintf(buf,
+                "#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
+                gSweepIdx, (unsigned long)freq_cur,
+                (unsigned int)r1.vpp, (double)gain_norm,
+                (double)fs_cur / 1000.0, (double)fa_cur / 1000.0,
+                (unsigned long)load_cur);
+            UART_putString(buf);
+
+            /* 检测 -3dB 穿越: 增益从 >=0.707 跌到 <0.707 */
+            if (gain_norm < 0.707f && gPrevGain >= 0.707f && gSweepIdx > 0) {
+                float f_ugbw;
+                if (gain_norm < gPrevGain) {
+                    float t = (0.707f - gPrevGain) / (gain_norm - gPrevGain);
+                    f_ugbw = (float)gPrevFreq
+                           + t * (float)(freq_cur - gPrevFreq);
+                } else {
+                    f_ugbw = (float)gPrevFreq;
+                }
+                sprintf(buf,
+                    ">>> -3dB @ %.0f Hz | lo=%luHz(g=%.3f) hi=%luHz(g=%.3f) <<<\r\n",
+                    (double)f_ugbw,
+                    (unsigned long)gPrevFreq, (double)gPrevGain,
+                    (unsigned long)freq_cur, (double)gain_norm);
+                UART_putString(buf);
+
+                /* 重新开始扫频 */
+                gSweepPhase = UGBW_PHASE_REF;
+                gSweepIdx   = 0;
+            } else {
+                gPrevGain = gain_norm;
+                gPrevFreq = freq_cur;
+                gSweepIdx++;
+
+                if (gSweepIdx >= UGBW_N_POINTS) {
+                    UART_putString(
+                        ">>> -3dB NOT REACHED (>2MHz), restart <<<\r\n");
+                    gSweepPhase = UGBW_PHASE_REF;
+                    gSweepIdx   = 0;
+                }
+            }
+        }
+
+        /* ---- 静态功耗 (测试期间注释) ---- */
         // {
         //     float rShunt = 30.0f;
         //     float gain   = 600.0f;
@@ -209,7 +280,7 @@ int main(void)
         //     gPwr_uW   = gPwr_uWp + gPwr_uWn;
         // }
 
-        /* ---- 压摆率 (过零点斜率法) (测试期间注释) ---- */
+        /* ---- 压摆率 (测试期间注释) ---- */
         // {
         //     VMeasResult_t raw0, raw1;
         //     raw0 = VMeas_measure(gADC0Buf, ADC_BUF_SIZE, 3.3f, 12);
@@ -223,20 +294,8 @@ int main(void)
         //     gSR1_x100 = SlewRate_slopeToSR(slope1, gSampleRate, 3.3f, 12);
         // }
 
-        /* ---- 更新调试变量 ---- */
-        gVpp1      = r1.vpp;
-        gFreq1_x100 = (uint32_t)((float)freq_test / 100.0f + 0.5f);
-
         /* =========================================================
-         *  5. 推进扫频
-         * ========================================================= */
-        gSweepIdx++;
-        if (gSweepIdx >= UGBW_N_POINTS) {
-            gSweepIdx = 0;
-        }
-
-        /* =========================================================
-         *  6. 准备下一次采集
+         *  5. 准备下一次采集
          * ========================================================= */
         UGBW_prepNextPoint(gSweepIdx);
         UGBW_prepDMA();
