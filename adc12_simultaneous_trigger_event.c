@@ -96,34 +96,47 @@ static void UGBW_prepDMA(void)
 /*
  * 为下一个频点配 DDS 频率 + 定时器采样率
  * LOAD = UGBW_ComputeLoad(freq), 即 fs = f × 25/26
- * 用 DL_TimerA_setLoadValue 直接写 LOAD 寄存器 (不做 initTimerMode 全量重配)
+ * 用 DL_TimerA_initTimerMode 完整重配定时器 (setLoadValue 实测不生效!)
  */
 static void UGBW_prepNextPoint(int idx)
 {
     // 1. 查表获取目标频率
     uint32_t target_freq = gUGBW_FreqTable[idx];
-    
+
     // 2. 算出一个整数的 Timer Load (此时会产生截断)
     load = UGBW_ComputeLoad(target_freq);
-    
+
     // 3. 计算截断后【真实的采样率 fs】
     float actual_fs = (float)TIMER_CLK_HZ / (float)(load + 1);
-    
+
     // 4. 高级技巧：反推完美的信号频率 (保证严格的 25/26 比例)
-    // 既然要 fs = perfect_freq * 25 / 26
-    // 那么 perfect_freq = actual_fs * 26 / 25
-    float perfect_freq = actual_fs * 26.0f / 25.0f; 
+    float perfect_freq = actual_fs * 26.0f / 25.0f;
 
     // 5. 把这个带有小数的完美频率发给 AD9910 (而不是 target_freq)
-    Freq_convert(perfect_freq); 
-    
+    Freq_convert(perfect_freq);
     AD9910_Delay_ms(1);
-    DL_TimerA_setLoadValue(TIMER_0_INST, load);
-    DL_TimerA_setTimerCount(TIMER_0_INST, load);  /* 强制计数器从 LOAD 开始, 避免首触发过早 */
+
+    // 6. 用 initTimerMode 完整重配定时器周期 (setLoadValue 实测无效!)
+    DL_TimerA_TimerConfig cfg = {0};
+    cfg.period     = load;
+    cfg.timerMode  = DL_TIMER_TIMER_MODE_PERIODIC;
+    cfg.startTimer = DL_TIMER_STOP;
+    DL_TimerA_initTimerMode(TIMER_0_INST, &cfg);
+
+    // 7. initTimerMode 后必须重配 event/publisher, 否则 ADC 丢失触发
+    DL_TimerA_enableEvent(TIMER_0_INST,
+        DL_TIMERA_EVENT_ROUTE_1, DL_TIMERA_EVENT_ZERO_EVENT);
+    DL_TimerA_setPublisherChanID(TIMER_0_INST,
+        DL_TIMERA_PUBLISHER_INDEX_0, TIMER_0_INST_PUB_0_CH);
+    DL_TimerA_enableEvent(TIMER_0_INST,
+        DL_TIMERA_EVENT_ROUTE_2, DL_TIMERA_EVENT_ZERO_EVENT);
+    DL_TimerA_setPublisherChanID(TIMER_0_INST,
+        DL_TIMERA_PUBLISHER_INDEX_1, TIMER_0_INST_PUB_1_CH);
+
     AD9910_Delay_ms(1);
-    
+
     // 更新显示用的变量 (可选)
-    freq = (uint32_t)perfect_freq; 
+    freq = (uint32_t)perfect_freq;
 }
 
 int main(void)
