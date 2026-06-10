@@ -115,7 +115,7 @@ TIMER1.event1ControllerInterruptEn = ["ZERO_EVENT"];
 TIMER1.event2PublisherChannel      = 2;
 TIMER1.event2ControllerInterruptEn = ["ZERO_EVENT"];
 TIMER1.timerMode                   = "PERIODIC";
-TIMER1.timerPeriod                 = "3469ns";
+TIMER1.timerPeriod                 = "3469 ns";
 TIMER1.peripheral.$assign          = "TIMA0";
 
 UART1.$name                    = "UART_0";

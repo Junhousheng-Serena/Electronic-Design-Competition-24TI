@@ -121,6 +121,23 @@ int main(void)
 
     SYSCFG_DL_init();
 
+    /* =========================================================
+     *  DIAGNOSTIC: 直接读/写 TIMA0 硬件寄存器
+     *  CTRCTL = REPEAT_1 | CM_DOWN | CCCTL0 controls | CVAE_LDVAL
+     *         = 0x00000002
+     * ========================================================= */
+    uint32_t hw_load   = TIMA0->COUNTERREGS.LOAD;
+    uint32_t hw_ctrctl = TIMA0->COUNTERREGS.CTRCTL;
+    uint32_t hw_cclkctl= TIMA0->COMMONREGS.CCLKCTL;
+    uint32_t hw_cps    = TIMA0->COUNTERREGS.CPS;
+    /* 强行重写 LOAD=110 */
+    TIMA0->COUNTERREGS.LOAD   = 110;
+    /* CTRCTL: REPEAT=1, CM=DOWN, 其他均用 CCCTL0 默认 */
+    TIMA0->COUNTERREGS.CTRCTL = GPTIMER_CTRCTL_REPEAT_REPEAT_1
+                              | GPTIMER_CTRCTL_CM_DOWN;
+    uint32_t hw_load2  = TIMA0->COUNTERREGS.LOAD;
+    uint32_t hw_ctrctl2= TIMA0->COUNTERREGS.CTRCTL;
+
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
     Init_ad9910();
     Write_Amplitude(200);
@@ -163,15 +180,18 @@ int main(void)
         }
 
         /* =========================================================
-         *  3. 诊断 (LOAD 已由 syscfg 固化, 直接读寄存器)
+         *  3. 诊断: dump 硬件寄存器原始值
          * ========================================================= */
-        uint32_t actual_load = DL_TimerA_getLoadValue(TIMER_0_INST);
-        float fs = (float)TIMER_CLK_HZ / (float)(actual_load + 1);
-        float fa = UGBW_ComputeAlias(300000.0f, actual_load);
+        uint32_t hw_load   = TIMA0->COUNTERREGS.LOAD;
+        uint32_t hw_ctrctl = TIMA0->COUNTERREGS.CTRCTL;
+        uint32_t hw_cclkctl= TIMA0->COMMONREGS.CCLKCTL;
+        uint32_t hw_cps    = TIMA0->COUNTERREGS.CPS;
+        float fs = (float)TIMER_CLK_HZ / (float)(hw_load + 1);
 
-        sprintf(buf, "# f=300kHz LOAD=%lu fs=%.1fkHz alias=%.1fkHz\r\n",
-            (unsigned long)actual_load,
-            (double)fs / 1000.0, (double)fa / 1000.0);
+        sprintf(buf, "# LOAD=%lu CTRCTL=0x%08lX CCLKCTL=0x%08lX CPS=%lu fs=%.1fkHz\r\n",
+            (unsigned long)hw_load, (unsigned long)hw_ctrctl,
+            (unsigned long)hw_cclkctl, (unsigned long)hw_cps,
+            (double)fs / 1000.0);
         UART_putString(buf);
 
         /* =========================================================

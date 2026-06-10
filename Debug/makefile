@@ -1,4 +1,4 @@
-﻿################################################################################
+################################################################################
 # Automatically-generated file. Do not edit!
 ################################################################################
 
@@ -135,12 +135,15 @@ all: $(OBJS) $(GEN_CMDS)
 # Tool invocations
 adc12_simultaneous_trigger_event_LP_MSPM0G3507_nortos_ticlang.out: $(OBJS) $(GEN_CMDS)
 	@echo 'Arm Linker - building target: "$@"'
+	"D:/M0/CCS/ccs/tools/compiler/ti-cgt-armllvm_4.0.4.LTS/bin/tiarmclang.exe" @"device.opt"  -march=thumbv6m -mcpu=cortex-m0plus -mfloat-abi=soft -mlittle-endian -mthumb -O2 -gdwarf-3 -Wall -Wl,-m"adc12_simultaneous_trigger_event_LP_MSPM0G3507_nortos_ticlang.map" -Wl,-i"D:/M0/mspm0_sdk_2_10_00_04/source" -Wl,-i"C:/Users/liu/workspace_ccstheia/adc12_simultaneous_trigger_event_LP_MSPM0G3507_nortos_ticlang" -Wl,-i"C:/Users/liu/workspace_ccstheia/adc12_simultaneous_trigger_event_LP_MSPM0G3507_nortos_ticlang/Debug/syscfg" -Wl,-i"D:/M0/CCS/ccs/tools/compiler/ti-cgt-armllvm_4.0.4.LTS/lib" -Wl,--diag_wrap=off -Wl,--display_error_number -Wl,--warn_sections -Wl,--xml_link_info="adc12_simultaneous_trigger_event_LP_MSPM0G3507_nortos_ticlang_linkInfo.xml" -Wl,--rom_model -o "adc12_simultaneous_trigger_event_LP_MSPM0G3507_nortos_ticlang.out" $(ORDERED_OBJS)
 	@echo 'Finished building target: "$@"'
 	@echo ' '
 
 # Other Targets
 clean:
 	-$(RM) $(GEN_MISC_FILES__QUOTED)$(GEN_FILES__QUOTED)$(EXE_OUTPUTS__QUOTED)
+	-$(RM) "AD9910.o" "adc12_simultaneous_trigger_event.o" "ti_msp_dl_config.o" "startup_mspm0g350x_ticlang.o" "agc.o" "slewrate.o" "static_pwr.o" "ugbw.o" "vmeas.o" 
+	-$(RM) "AD9910.d" "adc12_simultaneous_trigger_event.d" "ti_msp_dl_config.d" "startup_mspm0g350x_ticlang.d" "agc.d" "slewrate.d" "static_pwr.d" "ugbw.d" "vmeas.d" 
 	-@echo ' '
 
 .PHONY: all clean dependents
