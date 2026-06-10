@@ -116,12 +116,14 @@ static void UGBW_prepNextPoint(int idx)
     Freq_convert(perfect_freq);
     AD9910_Delay_ms(1);
 
-    // 6. 用 initTimerMode 完整重配定时器周期 (setLoadValue 实测无效!)
+    // 6. 重配定时器周期 (必须 disableClock→initTimerMode→enableClock)
+    DL_TimerA_disableClock(TIMER_0_INST);
     DL_TimerA_TimerConfig cfg = {0};
     cfg.period     = load;
     cfg.timerMode  = DL_TIMER_TIMER_MODE_PERIODIC;
     cfg.startTimer = DL_TIMER_STOP;
     DL_TimerA_initTimerMode(TIMER_0_INST, &cfg);
+    DL_TimerA_enableClock(TIMER_0_INST);
 
     // 7. initTimerMode 后必须重配 event/publisher, 否则 ADC 丢失触发
     DL_TimerA_enableEvent(TIMER_0_INST,
