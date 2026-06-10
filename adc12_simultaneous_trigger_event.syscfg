@@ -118,7 +118,6 @@ TIMER1.event1PublisherChannel      = 1;
 TIMER1.event1ControllerInterruptEn = ["ZERO_EVENT"];
 TIMER1.event2PublisherChannel      = 2;
 TIMER1.event2ControllerInterruptEn = ["ZERO_EVENT"];
-TIMER1.timerClkDiv                 = 8;
 TIMER1.timerMode                   = "PERIODIC";
 TIMER1.timerPeriod                 = "1us";
 TIMER1.peripheral.$assign          = "TIMA0";

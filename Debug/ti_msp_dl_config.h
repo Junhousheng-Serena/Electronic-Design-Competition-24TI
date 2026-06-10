@@ -82,7 +82,7 @@ extern "C" {
 #define TIMER_0_INST                                                     (TIMA0)
 #define TIMER_0_INST_IRQHandler                                 TIMA0_IRQHandler
 #define TIMER_0_INST_INT_IRQN                                   (TIMA0_INT_IRQn)
-#define TIMER_0_INST_LOAD_VALUE                                             (3U)
+#define TIMER_0_INST_LOAD_VALUE                                            (31U)
 #define TIMER_0_INST_PUB_0_CH                                                (1)
 #define TIMER_0_INST_PUB_1_CH                                                (2)
 
