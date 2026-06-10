@@ -78,15 +78,15 @@ int main(void)
 {
     char buf[160];
 
-    /* ---- 固定频率测试: f=100kHz, fs=f*25/26=96.1kHz ---- */
+    /* ---- 最简单测试: f=100kHz, fs=1MHz (Nyquist, LOAD=31) ---- */
     const uint32_t testFreq = 100000UL;
-    const uint32_t load     = UGBW_ComputeLoad(testFreq);
+    const uint32_t load     = 31UL;  /* fs = 32M/32 = 1MHz, 每周期 10 点 */
 
     SYSCFG_DL_init();
 
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
     Init_ad9910();
-    Write_Amplitude(50);
+    Write_Amplitude(200);
 
     /* ---- DMA 源地址 (一次配置, 不变) ---- */
     DL_DMA_setSrcAddr(DMA, DMA_CH0_CHAN_ID,
@@ -111,7 +111,7 @@ int main(void)
         UART_putString(buf);
     }
 
-    /* 输出 100kHz, fs=100k*25/26 */
+    /* 输出 100kHz, 1MHz 采样 (LOAD=31, Nyquist) */
     Freq_convert((float)testFreq);
     AD9910_Delay_ms(10);
     DL_TimerA_setLoadValue(TIMER_0_INST, load);
