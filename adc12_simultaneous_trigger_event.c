@@ -47,6 +47,8 @@ volatile uint32_t gSampleRate = 0;
 volatile uint8_t  gSampMode  = 0;
 volatile uint32_t gTick      = 0;
 
+uint32_t freq ;
+uint32_t load ;
 /* ---- vmeas 滑动平均器 ---- */
 VMeasAvg_t gAvgCh0;
 VMeasAvg_t gAvgCh1;
@@ -98,13 +100,30 @@ static void UGBW_prepDMA(void)
  */
 static void UGBW_prepNextPoint(int idx)
 {
-    uint32_t freq = gUGBW_FreqTable[idx];
-    uint32_t load = UGBW_ComputeLoad(freq);
+    // 1. 查表获取目标频率
+    uint32_t target_freq = gUGBW_FreqTable[idx];
+    
+    // 2. 算出一个整数的 Timer Load (此时会产生截断)
+    load = UGBW_ComputeLoad(target_freq);
+    
+    // 3. 计算截断后【真实的采样率 fs】
+    float actual_fs = (float)TIMER_CLK_HZ / (float)(load + 1);
+    
+    // 4. 高级技巧：反推完美的信号频率 (保证严格的 25/26 比例)
+    // 既然要 fs = perfect_freq * 25 / 26
+    // 那么 perfect_freq = actual_fs * 26 / 25
+    float perfect_freq = actual_fs * 26.0f / 25.0f; 
 
-    Freq_convert((float)freq);
+    // 5. 把这个带有小数的完美频率发给 AD9910 (而不是 target_freq)
+    Freq_convert(perfect_freq); 
+    
     AD9910_Delay_ms(1);
     DL_TimerA_setLoadValue(TIMER_0_INST, load);
+    DL_TimerA_setTimerCount(TIMER_0_INST, load);  /* 强制计数器从 LOAD 开始, 避免首触发过早 */
     AD9910_Delay_ms(1);
+    
+    // 更新显示用的变量 (可选)
+    freq = (uint32_t)perfect_freq; 
 }
 
 int main(void)
