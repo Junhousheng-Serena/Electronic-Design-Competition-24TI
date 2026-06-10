@@ -50,7 +50,7 @@ volatile uint32_t gTick      = 0;
 VMeasAvg_t gAvgCh0;
 VMeasAvg_t gAvgCh1;
 
-#define TIMER_CLK_HZ   4000000UL
+#define TIMER_CLK_HZ   32000000UL
 
 static void UART_putString(const char *str)
 {
@@ -171,69 +171,69 @@ int main(void)
         /* =========================================================
          *  4. 扫频状态机
          * ========================================================= */
-        if (gSweepPhase == UGBW_PHASE_REF) {
-            if (r1.vpp > 0) {
-                gVppRef    = (float)r1.vpp;
-                gPrevGain  = 1.0f;
-                gPrevFreq  = freq;
-                gSweepPhase = UGBW_PHASE_SWEEP;
-                gSweepIdx   = 1;
+        // if (gSweepPhase == UGBW_PHASE_REF) {
+        //     if (r1.vpp > 0) {
+        //         gVppRef    = (float)r1.vpp;
+        //         gPrevGain  = 1.0f;
+        //         gPrevFreq  = freq;
+        //         gSweepPhase = UGBW_PHASE_SWEEP;
+        //         gSweepIdx   = 1;
 
-                sprintf(buf,
-                    "## REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz alias=%.1fkHz\r\n",
-                    (unsigned long)freq, (double)gVppRef,
-                    (double)fs / 1000.0, (double)fa / 1000.0);
-                UART_putString(buf);
-            } else {
-                UART_putString("## ERR: no signal at ref freq!\r\n");
-            }
-        } else {
-            float gain_norm;
-            if (r1.vpp > 0 && gVppRef > 1.0f) {
-                gain_norm = (float)r1.vpp / gVppRef;
-            } else {
-                gain_norm = gPrevGain;
-            }
+        //         sprintf(buf,
+        //             "## REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz alias=%.1fkHz\r\n",
+        //             (unsigned long)freq, (double)gVppRef,
+        //             (double)fs / 1000.0, (double)fa / 1000.0);
+        //         UART_putString(buf);
+        //     } else {
+        //         UART_putString("## ERR: no signal at ref freq!\r\n");
+        //     }
+        // } else {
+        //     float gain_norm;
+        //     if (r1.vpp > 0 && gVppRef > 1.0f) {
+        //         gain_norm = (float)r1.vpp / gVppRef;
+        //     } else {
+        //         gain_norm = gPrevGain;
+        //     }
 
-            sprintf(buf,
-                "#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
-                gSweepIdx, (unsigned long)freq,
-                (unsigned int)r1.vpp, (double)gain_norm,
-                (double)fs / 1000.0, (double)fa / 1000.0,
-                (unsigned long)load);
-            UART_putString(buf);
+        //     sprintf(buf,
+        //         "#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
+        //         gSweepIdx, (unsigned long)freq,
+        //         (unsigned int)r1.vpp, (double)gain_norm,
+        //         (double)fs / 1000.0, (double)fa / 1000.0,
+        //         (unsigned long)load);
+        //     UART_putString(buf);
 
-            if (gain_norm < 0.707f && gPrevGain >= 0.707f && gSweepIdx > 0) {
-                float f_ugbw;
-                if (gain_norm < gPrevGain) {
-                    float t = (0.707f - gPrevGain) / (gain_norm - gPrevGain);
-                    f_ugbw = (float)gPrevFreq
-                           + t * (float)(freq - gPrevFreq);
-                } else {
-                    f_ugbw = (float)gPrevFreq;
-                }
-                sprintf(buf,
-                    ">>> -3dB @ %.0f Hz | lo=%luHz(g=%.3f) hi=%luHz(g=%.3f) <<<\r\n",
-                    (double)f_ugbw,
-                    (unsigned long)gPrevFreq, (double)gPrevGain,
-                    (unsigned long)freq, (double)gain_norm);
-                UART_putString(buf);
+        //     if (gain_norm < 0.707f && gPrevGain >= 0.707f && gSweepIdx > 0) {
+        //         float f_ugbw;
+        //         if (gain_norm < gPrevGain) {
+        //             float t = (0.707f - gPrevGain) / (gain_norm - gPrevGain);
+        //             f_ugbw = (float)gPrevFreq
+        //                    + t * (float)(freq - gPrevFreq);
+        //         } else {
+        //             f_ugbw = (float)gPrevFreq;
+        //         }
+        //         sprintf(buf,
+        //             ">>> -3dB @ %.0f Hz | lo=%luHz(g=%.3f) hi=%luHz(g=%.3f) <<<\r\n",
+        //             (double)f_ugbw,
+        //             (unsigned long)gPrevFreq, (double)gPrevGain,
+        //             (unsigned long)freq, (double)gain_norm);
+        //         UART_putString(buf);
 
-                gSweepPhase = UGBW_PHASE_REF;
-                gSweepIdx   = 0;
-            } else {
-                gPrevGain = gain_norm;
-                gPrevFreq = freq;
-                gSweepIdx++;
+        //         gSweepPhase = UGBW_PHASE_REF;
+        //         gSweepIdx   = 0;
+        //     } else {
+        //         gPrevGain = gain_norm;
+        //         gPrevFreq = freq;
+        //         gSweepIdx++;
 
-                if (gSweepIdx >= UGBW_N_POINTS) {
-                    UART_putString(
-                        ">>> -3dB NOT REACHED (>2MHz), restart <<<\r\n");
-                    gSweepPhase = UGBW_PHASE_REF;
-                    gSweepIdx   = 0;
-                }
-            }
-        }
+        //         if (gSweepIdx >= UGBW_N_POINTS) {
+        //             UART_putString(
+        //                 ">>> -3dB NOT REACHED (>2MHz), restart <<<\r\n");
+        //             gSweepPhase = UGBW_PHASE_REF;
+        //             gSweepIdx   = 0;
+        //         }
+        //     }
+        // }
 
         /* =========================================================
          *  5. 准备下一次采集: DDS→Timer→DMA→启动定时器

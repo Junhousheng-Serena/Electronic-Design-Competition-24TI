@@ -8,7 +8,7 @@
 #include "ti_msp_dl_config.h"
 #include <math.h>
 
-#define TIMER_CLK_HZ   4000000UL
+#define TIMER_CLK_HZ   32000000UL
 
 /* ================================================================
  *  扫频频率表 (纯频率, LOAD 由 UGBW_ComputeLoad() 动态计算)
@@ -66,11 +66,8 @@ static void reconfigureTimerEvents(void)
  *
  *  LOAD+1 = TIMER_CLK / fs = TIMER_CLK × 26 / (25 × f)
  *
- *  步骤:
- *   1. 四舍五入到最近整数 LOAD+1
- *   2. 保证 LOAD+1 ≥ 2 (fs_max = 2MHz)
- *   3. 保证严格欠采样: fs < f
- *   4. 防 alias 过近: 若 fs/f > 0.97 则 LOAD+1 (alias 不能太靠近 0)
+ *  TIMER_CLK=32MHz, 25 个频点 LOAD+1 分布在 17~111, 分辨率充足无碰撞
+ *  步骤: 四舍五入 → 下界保护 → 严格欠采样
  * ================================================================ */
 uint32_t UGBW_ComputeLoad(uint32_t freq)
 {
@@ -79,21 +76,15 @@ uint32_t UGBW_ComputeLoad(uint32_t freq)
     /* LOAD+1 = round(TIMER_CLK * 26 / (25 * freq)) */
     num = TIMER_CLK_HZ * 26UL;
     den = 25UL * freq;
-    load = (num + den / 2UL) / den;   /* 四舍五入 */
+    load = (num + den / 2UL) / den;
 
     if (load < 2UL) {
-        load = 2UL;   /* 最小分频, fs_max = 2MHz */
+        load = 2UL;   /* 最小分频, fs_max = TIMER_CLK/2 = 16MHz */
     }
     load -= 1UL;
 
-    /* 保证严格欠采样: TIMER_CLK / (LOAD+1) < freq */
-    while (TIMER_CLK_HZ / (load + 1UL) >= freq) {
-        load++;
-    }
-
-    /* 防 alias 过近 0: 若 fs/f > 0.97 则 LOAD+1
-     *   TIMER_CLK * 100 > (LOAD+1) * freq * 97  ⇔  fs/f > 0.97 */
-    if (TIMER_CLK_HZ * 100UL > (load + 1UL) * freq * 97UL) {
+    /* 保证严格欠采样: fs = TIMER_CLK/(LOAD+1) < freq */
+    if (TIMER_CLK_HZ / (load + 1UL) >= freq) {
         load++;
     }
 
