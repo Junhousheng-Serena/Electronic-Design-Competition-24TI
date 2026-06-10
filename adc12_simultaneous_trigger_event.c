@@ -78,28 +78,11 @@ int main(void)
 {
     char buf[160];
 
-    /* ---- 最简单测试: f=100kHz, fs=1MHz (Nyquist, LOAD=31) ---- */
+    /* ---- 欠采样测试: f=100kHz, fs=f*25/26=96.1kHz ---- */
     const uint32_t testFreq = 100000UL;
-    const uint32_t load     = 31UL;  /* fs = 32M/32 = 1MHz, 每周期 10 点 */
+    const uint32_t load     = UGBW_ComputeLoad(testFreq);
 
     SYSCFG_DL_init();
-
-    /* ---- 重配 ADC 为高速采样 ---- */
-    /* 默认: ULPCLK/8=4MHz, sampleTime=100cycle=25μs → 最大 ~35kHz
-     * 改为: ULPCLK/1=32MHz, sampleTime=4cycle=125ns → 最大 ~1.8MHz */
-    {
-        const DL_ADC12_ClockConfig adcFastCfg = {
-            .clockSel    = DL_ADC12_CLOCK_ULPCLK,
-            .divideRatio = DL_ADC12_CLOCK_DIVIDE_1,
-            .freqRange   = DL_ADC12_CLOCK_FREQ_RANGE_24_TO_32,
-        };
-        DL_ADC12_setClockConfig(ADC12_0_INST,
-            (DL_ADC12_ClockConfig *)&adcFastCfg);
-        DL_ADC12_setClockConfig(ADC12_1_INST,
-            (DL_ADC12_ClockConfig *)&adcFastCfg);
-    }
-    DL_ADC12_setSampleTime0(ADC12_0_INST, 4);  /* 4 cycle @32MHz = 125ns */
-    DL_ADC12_setSampleTime0(ADC12_1_INST, 4);
 
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
     Init_ad9910();
@@ -128,7 +111,7 @@ int main(void)
         UART_putString(buf);
     }
 
-    /* 输出 100kHz, 1MHz 采样 (LOAD=31, Nyquist) */
+    /* 输出 100kHz, fs=100k*25/26 */
     Freq_convert((float)testFreq);
     AD9910_Delay_ms(10);
     DL_TimerA_setLoadValue(TIMER_0_INST, load);
