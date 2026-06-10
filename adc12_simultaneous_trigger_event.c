@@ -212,7 +212,13 @@ int main(void)
         /* =========================================================
          *  5. 准备下一次采集: DDS→Timer→DMA→启动定时器 (固定300kHz)
          * ========================================================= */
+        uint32_t load_before = DL_TimerA_getLoadValue(TIMER_0_INST);
         UGBW_prepNextPoint(0);  /* 固定 300kHz 欠采样测试 */
+        uint32_t load_after = DL_TimerA_getLoadValue(TIMER_0_INST);
+        sprintf(buf, "DIAG: load_before=%lu load_after=%lu expected=%lu\r\n",
+            (unsigned long)load_before, (unsigned long)load_after, (unsigned long)load);
+        UART_putString(buf);
+
         UGBW_prepDMA();
         DL_TimerA_startCounter(TIMER_0_INST);
     }
