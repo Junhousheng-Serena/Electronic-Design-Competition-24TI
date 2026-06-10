@@ -95,23 +95,22 @@ static void UGBW_prepDMA(void)
 
 /*
  * 为下一个频点配 DDS 频率
- * 定时器周期已由 syscfg 固化 (不再运行时修改, 实测 SDK API 都改不动 LOAD)
- * 此处只配 AD9910 频率, 保证 fs = f * 25/26 严格欠采样
+ * 定时器周期已由 syscfg 固化 (不再运行时修改 LOAD)
+ * 此处只配 AD9910, 保证 fs = f * 25/26 严格欠采样
  */
 static void UGBW_prepNextPoint(int idx)
 {
-    // 1. 读取 syscfg 固化的实际 LOAD, 反推真实采样率 fs
-    load = DL_TimerA_getLoadValue(TIMER_0_INST);
+    // 1. 读取硬件 LOAD 寄存器, 反推真实 fs
+    load = TIMA0->COUNTERREGS.LOAD;
     float actual_fs = (float)TIMER_CLK_HZ / (float)(load + 1);
 
-    // 2. 反推完美的信号频率 (保证严格的 25/26 比例, fs = f * 25/26)
+    // 2. 反推完美信号频率 = fs * 26/25
     float perfect_freq = actual_fs * 26.0f / 25.0f;
 
-    // 3. 把这个带有小数的完美频率发给 AD9910
+    // 3. 只配 AD9910 频率
     Freq_convert(perfect_freq);
     AD9910_Delay_ms(1);
 
-    // 更新显示用的变量
     freq = (uint32_t)perfect_freq;
 }
 
@@ -121,22 +120,11 @@ int main(void)
 
     SYSCFG_DL_init();
 
-    /* =========================================================
-     *  DIAGNOSTIC: 直接读/写 TIMA0 硬件寄存器
-     *  CTRCTL = REPEAT_1 | CM_DOWN | CCCTL0 controls | CVAE_LDVAL
-     *         = 0x00000002
-     * ========================================================= */
-    uint32_t hw_load   = TIMA0->COUNTERREGS.LOAD;
-    uint32_t hw_ctrctl = TIMA0->COUNTERREGS.CTRCTL;
-    uint32_t hw_cclkctl= TIMA0->COMMONREGS.CCLKCTL;
-    uint32_t hw_cps    = TIMA0->COUNTERREGS.CPS;
-    /* 强行重写 LOAD=110 */
-    TIMA0->COUNTERREGS.LOAD   = 110;
-    /* CTRCTL: REPEAT=1, CM=DOWN, 其他均用 CCCTL0 默认 */
-    TIMA0->COUNTERREGS.CTRCTL = GPTIMER_CTRCTL_REPEAT_REPEAT_1
-                              | GPTIMER_CTRCTL_CM_DOWN;
-    uint32_t hw_load2  = TIMA0->COUNTERREGS.LOAD;
-    uint32_t hw_ctrctl2= TIMA0->COUNTERREGS.CTRCTL;
+    /* ---- 诊断: 读 TIMA0 硬件寄存器 (syscfg 初始化后) ---- */
+    uint32_t diag_load   = TIMA0->COUNTERREGS.LOAD;
+    uint32_t diag_ctrctl = TIMA0->COUNTERREGS.CTRCTL;
+    uint32_t diag_cclkctl= TIMA0->COMMONREGS.CCLKCTL;
+    uint32_t diag_cps    = TIMA0->COUNTERREGS.CPS;
 
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
     Init_ad9910();
@@ -180,22 +168,18 @@ int main(void)
         }
 
         /* =========================================================
-         *  3. 诊断: dump 硬件寄存器原始值
+         *  3. 诊断: dump TIMA0 硬件寄存器
          * ========================================================= */
-        uint32_t hw_load   = TIMA0->COUNTERREGS.LOAD;
-        uint32_t hw_ctrctl = TIMA0->COUNTERREGS.CTRCTL;
-        uint32_t hw_cclkctl= TIMA0->COMMONREGS.CCLKCTL;
-        uint32_t hw_cps    = TIMA0->COUNTERREGS.CPS;
-        float fs = (float)TIMER_CLK_HZ / (float)(hw_load + 1);
-
         sprintf(buf, "# LOAD=%lu CTRCTL=0x%08lX CCLKCTL=0x%08lX CPS=%lu fs=%.1fkHz\r\n",
-            (unsigned long)hw_load, (unsigned long)hw_ctrctl,
-            (unsigned long)hw_cclkctl, (unsigned long)hw_cps,
-            (double)fs / 1000.0);
+            (unsigned long)TIMA0->COUNTERREGS.LOAD,
+            (unsigned long)TIMA0->COUNTERREGS.CTRCTL,
+            (unsigned long)TIMA0->COMMONREGS.CCLKCTL,
+            (unsigned long)TIMA0->COUNTERREGS.CPS,
+            (double)((float)TIMER_CLK_HZ / (float)(TIMA0->COUNTERREGS.LOAD + 1)) / 1000.0);
         UART_putString(buf);
 
         /* =========================================================
-         *  4. 推进扫频 — 注释掉, 仅测试 300kHz 欠采样
+         *  4. 推进扫频 — 注释掉, 仅测 300kHz
          * ========================================================= */
 //        gSweepIdx++;
 //        if (gSweepIdx >= UGBW_N_POINTS) {
@@ -203,9 +187,9 @@ int main(void)
 //        }
 
         /* =========================================================
-         *  5. 准备下一次采集: DDS→Timer→DMA→启动定时器 (固定300kHz)
+         *  5. 准备下一次采集 (固定 300kHz)
          * ========================================================= */
-        UGBW_prepNextPoint(0);  /* 固定 300kHz 欠采样测试 */
+        UGBW_prepNextPoint(0);
         UGBW_prepDMA();
         DL_TimerA_startCounter(TIMER_0_INST);
     }
