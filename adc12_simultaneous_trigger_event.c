@@ -94,50 +94,24 @@ static void UGBW_prepDMA(void)
 }
 
 /*
- * 为下一个频点配 DDS 频率 + 定时器采样率
- * LOAD = UGBW_ComputeLoad(freq), 即 fs = f × 25/26
- * 用 DL_TimerA_initTimerMode 完整重配定时器 (setLoadValue 实测不生效!)
+ * 为下一个频点配 DDS 频率
+ * 定时器周期已由 syscfg 固化 (不再运行时修改, 实测 SDK API 都改不动 LOAD)
+ * 此处只配 AD9910 频率, 保证 fs = f * 25/26 严格欠采样
  */
 static void UGBW_prepNextPoint(int idx)
 {
-    // 1. 查表获取目标频率
-    uint32_t target_freq = gUGBW_FreqTable[idx];
-
-    // 2. 算出一个整数的 Timer Load (此时会产生截断)
-    load = UGBW_ComputeLoad(target_freq);
-
-    // 3. 计算截断后【真实的采样率 fs】
+    // 1. 读取 syscfg 固化的实际 LOAD, 反推真实采样率 fs
+    load = DL_TimerA_getLoadValue(TIMER_0_INST);
     float actual_fs = (float)TIMER_CLK_HZ / (float)(load + 1);
 
-    // 4. 高级技巧：反推完美的信号频率 (保证严格的 25/26 比例)
+    // 2. 反推完美的信号频率 (保证严格的 25/26 比例, fs = f * 25/26)
     float perfect_freq = actual_fs * 26.0f / 25.0f;
 
-    // 5. 把这个带有小数的完美频率发给 AD9910 (而不是 target_freq)
+    // 3. 把这个带有小数的完美频率发给 AD9910
     Freq_convert(perfect_freq);
     AD9910_Delay_ms(1);
 
-    // 6. 重配定时器周期 (必须 disableClock→initTimerMode→enableClock)
-    DL_TimerA_disableClock(TIMER_0_INST);
-    DL_TimerA_TimerConfig cfg = {0};
-    cfg.period     = load;
-    cfg.timerMode  = DL_TIMER_TIMER_MODE_PERIODIC;
-    cfg.startTimer = DL_TIMER_STOP;
-    DL_TimerA_initTimerMode(TIMER_0_INST, &cfg);
-    DL_TimerA_enableClock(TIMER_0_INST);
-
-    // 7. initTimerMode 后必须重配 event/publisher, 否则 ADC 丢失触发
-    DL_TimerA_enableEvent(TIMER_0_INST,
-        DL_TIMERA_EVENT_ROUTE_1, DL_TIMERA_EVENT_ZERO_EVENT);
-    DL_TimerA_setPublisherChanID(TIMER_0_INST,
-        DL_TIMERA_PUBLISHER_INDEX_0, TIMER_0_INST_PUB_0_CH);
-    DL_TimerA_enableEvent(TIMER_0_INST,
-        DL_TIMERA_EVENT_ROUTE_2, DL_TIMERA_EVENT_ZERO_EVENT);
-    DL_TimerA_setPublisherChanID(TIMER_0_INST,
-        DL_TIMERA_PUBLISHER_INDEX_1, TIMER_0_INST_PUB_1_CH);
-
-    AD9910_Delay_ms(1);
-
-    // 更新显示用的变量 (可选)
+    // 更新显示用的变量
     freq = (uint32_t)perfect_freq;
 }
 
@@ -189,15 +163,14 @@ int main(void)
         }
 
         /* =========================================================
-         *  3. 诊断
+         *  3. 诊断 (LOAD 已由 syscfg 固化, 直接读寄存器)
          * ========================================================= */
-        uint32_t freq = gUGBW_FreqTable[gSweepIdx];
-        uint32_t load = UGBW_ComputeLoad(freq);
-        float fs = (float)TIMER_CLK_HZ / (float)(load + 1);
-        float fa = UGBW_ComputeAlias((float)freq, load);
+        uint32_t actual_load = DL_TimerA_getLoadValue(TIMER_0_INST);
+        float fs = (float)TIMER_CLK_HZ / (float)(actual_load + 1);
+        float fa = UGBW_ComputeAlias(300000.0f, actual_load);
 
-        sprintf(buf, "#%2d f=%luHz L=%lu fs=%.1fkHz alias=%.1fkHz\r\n",
-            gSweepIdx, (unsigned long)freq, (unsigned long)load,
+        sprintf(buf, "# f=300kHz LOAD=%lu fs=%.1fkHz alias=%.1fkHz\r\n",
+            (unsigned long)actual_load,
             (double)fs / 1000.0, (double)fa / 1000.0);
         UART_putString(buf);
 
@@ -212,13 +185,7 @@ int main(void)
         /* =========================================================
          *  5. 准备下一次采集: DDS→Timer→DMA→启动定时器 (固定300kHz)
          * ========================================================= */
-        uint32_t load_before = DL_TimerA_getLoadValue(TIMER_0_INST);
         UGBW_prepNextPoint(0);  /* 固定 300kHz 欠采样测试 */
-        uint32_t load_after = DL_TimerA_getLoadValue(TIMER_0_INST);
-        sprintf(buf, "DIAG: load_before=%lu load_after=%lu expected=%lu\r\n",
-            (unsigned long)load_before, (unsigned long)load_after, (unsigned long)load);
-        UART_putString(buf);
-
         UGBW_prepDMA();
         DL_TimerA_startCounter(TIMER_0_INST);
     }
