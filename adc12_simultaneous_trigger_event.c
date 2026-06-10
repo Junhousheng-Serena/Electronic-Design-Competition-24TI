@@ -94,21 +94,29 @@ static void UGBW_prepDMA(void)
 }
 
 /*
- * 为下一个频点配 DDS 频率
- * 定时器周期已由 syscfg 固化 (不再运行时修改 LOAD)
- * 此处只配 AD9910, 保证 fs = f * 25/26 严格欠采样
+ * 为下一个频点配 DDS 频率 + 定时器采样率
+ * LOAD = UGBW_ComputeLoad(freq), 即 fs = f × 25/26
  */
 static void UGBW_prepNextPoint(int idx)
 {
-    // 1. 读取硬件 LOAD 寄存器, 反推真实 fs
-    load = TIMA0->COUNTERREGS.LOAD;
+    // 1. 查表获取目标频率
+    uint32_t target_freq = gUGBW_FreqTable[idx];
+
+    // 2. 计算定时器 LOAD (fs = f * 25/26)
+    load = UGBW_ComputeLoad(target_freq);
+
+    // 3. 计算真实采样率 fs = TIMER_CLK / (LOAD + 1)
     float actual_fs = (float)TIMER_CLK_HZ / (float)(load + 1);
 
-    // 2. 反推完美信号频率 = fs * 26/25
+    // 4. 反推完美信号频率 = fs * 26/25
     float perfect_freq = actual_fs * 26.0f / 25.0f;
 
-    // 3. 只配 AD9910 频率
+    // 5. 配 AD9910 频率
     Freq_convert(perfect_freq);
+    AD9910_Delay_ms(1);
+
+    // 6. 写定时器 LOAD
+    DL_TimerA_setLoadValue(TIMER_0_INST, load);
     AD9910_Delay_ms(1);
 
     freq = (uint32_t)perfect_freq;
@@ -119,12 +127,6 @@ int main(void)
     char buf[160];
 
     SYSCFG_DL_init();
-
-    /* ---- 诊断: 读 TIMA0 硬件寄存器 (syscfg 初始化后) ---- */
-    uint32_t diag_load   = TIMA0->COUNTERREGS.LOAD;
-    uint32_t diag_ctrctl = TIMA0->COUNTERREGS.CTRCTL;
-    uint32_t diag_cclkctl= TIMA0->COMMONREGS.CCLKCTL;
-    uint32_t diag_cps    = TIMA0->COMMONREGS.CPS;
 
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
     Init_ad9910();
@@ -179,17 +181,17 @@ int main(void)
         UART_putString(buf);
 
         /* =========================================================
-         *  4. 推进扫频 — 注释掉, 仅测 300kHz
+         *  4. 推进扫频
          * ========================================================= */
-//        gSweepIdx++;
-//        if (gSweepIdx >= UGBW_N_POINTS) {
-//            gSweepIdx = 0;
-//        }
+        gSweepIdx++;
+        if (gSweepIdx >= UGBW_N_POINTS) {
+            gSweepIdx = 0;
+        }
 
         /* =========================================================
-         *  5. 准备下一次采集 (固定 300kHz)
+         *  5. 准备下一次采集
          * ========================================================= */
-        UGBW_prepNextPoint(0);
+        UGBW_prepNextPoint(gSweepIdx);
         UGBW_prepDMA();
         DL_TimerA_startCounter(TIMER_0_INST);
     }
