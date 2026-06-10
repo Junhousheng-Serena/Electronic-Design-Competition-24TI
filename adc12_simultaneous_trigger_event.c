@@ -84,6 +84,23 @@ int main(void)
 
     SYSCFG_DL_init();
 
+    /* ---- 重配 ADC 为高速采样 ---- */
+    /* 默认: ULPCLK/8=4MHz, sampleTime=100cycle=25μs → 最大 ~35kHz
+     * 改为: ULPCLK/1=32MHz, sampleTime=4cycle=125ns → 最大 ~1.8MHz */
+    {
+        const DL_ADC12_ClockConfig adcFastCfg = {
+            .clockSel    = DL_ADC12_CLOCK_ULPCLK,
+            .divideRatio = DL_ADC12_CLOCK_DIVIDE_1,
+            .freqRange   = DL_ADC12_CLOCK_FREQ_RANGE_24_TO_32,
+        };
+        DL_ADC12_setClockConfig(ADC12_0_INST,
+            (DL_ADC12_ClockConfig *)&adcFastCfg);
+        DL_ADC12_setClockConfig(ADC12_1_INST,
+            (DL_ADC12_ClockConfig *)&adcFastCfg);
+    }
+    DL_ADC12_setSampleTime0(ADC12_0_INST, 4);  /* 4 cycle @32MHz = 125ns */
+    DL_ADC12_setSampleTime0(ADC12_1_INST, 4);
+
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
     Init_ad9910();
     Write_Amplitude(200);
