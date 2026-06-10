@@ -115,7 +115,7 @@ int main(void)
 
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
     Init_ad9910();
-    Write_Amplitude(50);
+    Write_Amplitude(200);
 
     /* ---- DMA 源地址 (一次配置, 不变) ---- */
     DL_DMA_setSrcAddr(DMA, DMA_CH0_CHAN_ID,
@@ -155,83 +155,24 @@ int main(void)
         }
 
         /* =========================================================
-         *  3. VMeas 测幅 + 诊断
+         *  3. 诊断
          * ========================================================= */
         uint32_t freq = gUGBW_FreqTable[gSweepIdx];
         uint32_t load = UGBW_ComputeLoad(freq);
-
-        VMeasResult_t r1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
-
         float fs = (float)TIMER_CLK_HZ / (float)(load + 1);
         float fa = UGBW_ComputeAlias((float)freq, load);
 
-        gSampleRate = (uint32_t)(fs + 0.5f);
+        sprintf(buf, "#%2d f=%luHz L=%lu fs=%.1fkHz alias=%.1fkHz\r\n",
+            gSweepIdx, (unsigned long)freq, (unsigned long)load,
+            (double)fs / 1000.0, (double)fa / 1000.0);
+        UART_putString(buf);
 
         /* =========================================================
-         *  4. 扫频状态机
+         *  4. 推进扫频
          * ========================================================= */
-        if (gSweepPhase == UGBW_PHASE_REF) {
-            if (r1.vpp > 0) {
-                gVppRef    = (float)r1.vpp;
-                gPrevGain  = 1.0f;
-                gPrevFreq  = freq;
-                gSweepPhase = UGBW_PHASE_SWEEP;
-                gSweepIdx   = 1;
-
-                sprintf(buf,
-                    "## REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz alias=%.1fkHz\r\n",
-                    (unsigned long)freq, (double)gVppRef,
-                    (double)fs / 1000.0, (double)fa / 1000.0);
-                UART_putString(buf);
-            } else {
-                UART_putString("## ERR: no signal at ref freq!\r\n");
-            }
-        } else {
-            float gain_norm;
-            if (r1.vpp > 0 && gVppRef > 1.0f) {
-                gain_norm = (float)r1.vpp / gVppRef;
-            } else {
-                gain_norm = gPrevGain;
-            }
-
-            sprintf(buf,
-                "#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
-                gSweepIdx, (unsigned long)freq,
-                (unsigned int)r1.vpp, (double)gain_norm,
-                (double)fs / 1000.0, (double)fa / 1000.0,
-                (unsigned long)load);
-            UART_putString(buf);
-
-            if (gain_norm < 0.707f && gPrevGain >= 0.707f && gSweepIdx > 0) {
-                float f_ugbw;
-                if (gain_norm < gPrevGain) {
-                    float t = (0.707f - gPrevGain) / (gain_norm - gPrevGain);
-                    f_ugbw = (float)gPrevFreq
-                           + t * (float)(freq - gPrevFreq);
-                } else {
-                    f_ugbw = (float)gPrevFreq;
-                }
-                sprintf(buf,
-                    ">>> -3dB @ %.0f Hz | lo=%luHz(g=%.3f) hi=%luHz(g=%.3f) <<<\r\n",
-                    (double)f_ugbw,
-                    (unsigned long)gPrevFreq, (double)gPrevGain,
-                    (unsigned long)freq, (double)gain_norm);
-                UART_putString(buf);
-
-                gSweepPhase = UGBW_PHASE_REF;
-                gSweepIdx   = 0;
-            } else {
-                gPrevGain = gain_norm;
-                gPrevFreq = freq;
-                gSweepIdx++;
-
-                if (gSweepIdx >= UGBW_N_POINTS) {
-                    UART_putString(
-                        ">>> -3dB NOT REACHED (>2MHz), restart <<<\r\n");
-                    gSweepPhase = UGBW_PHASE_REF;
-                    gSweepIdx   = 0;
-                }
-            }
+        gSweepIdx++;
+        if (gSweepIdx >= UGBW_N_POINTS) {
+            gSweepIdx = 0;
         }
 
         /* =========================================================
