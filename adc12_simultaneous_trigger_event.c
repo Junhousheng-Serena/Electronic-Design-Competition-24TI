@@ -1,23 +1,34 @@
 /*
  * adc12_simultaneous_trigger_event.c — 三阶段级联测试
  *
- * 测试流程:
- *   PHASE_UGBW       → 单位增益带宽 (欠采样 fs=f*25/26)
- *   PHASE_SLEWRATE   → 压摆率        (过采样 fs=2MHz)
- *   PHASE_STATIC_PWR → 静态功耗      (DDS=0, 继电器切电流取样)
+ * ┌─────────────────────────────────────────────────────────────┐
+ * │  上电                                                       │
+ * │   │  继电器默认: SR 电路                                    │
+ * │   ▼                                                         │
+ * │  ┌──────────┐    继电器切换    ┌──────────┐                 │
+ * │  │ PHASE_1  │ ──────────────→ │ PHASE_2  │                 │
+ * │  │ 压摆率   │                  │ UGBW     │                 │
+ * │  │ SR       │ ←────────────── │ 测带宽   │                 │
+ * │  └──────────┘   继电器切回     └──────────┘                 │
+ * │       │                             │                       │
+ * │       │          ┌──────────┐      │                       │
+ * │       └────────→ │ PHASE_3  │ ←───┘                       │
+ * │        (TBD)     │ 静态功耗 │  (TBD)                       │
+ * │                  └──────────┘                              │
+ * └─────────────────────────────────────────────────────────────┘
  *
  * 当前激活: PHASE_SLEWRATE (单独测试压摆率)
- * 级联自动切换: 尚未启用, 通过 gPhase 手动指定阶段
+ * UGBW 和静态功耗已封装完毕, 解注释即可级联
  *
- * 采样率:
- *   SR 扫频: 固定 fs=2MHz (LOAD=15), 过采样保证过零点精度
- *   ADC 时钟: ULPCLK/1=32MHz, sampleTime=4cycle (syscfg 配置)
- *   AD9910: CFR1[13]=1, 每次 IO_UPDATE 相位归零
+ * 硬件拓扑:
+ *   AD9910 DDS → 外部放大(>8V) → [继电器]
+ *       ├─ SR 电路  → 待测运放 → ADC1 (运放输出)
+ *       │                       ADC0 (直接回采参考)
+ *       ├─ UGBW 电路 → 待测运放 → ADC1 (运放输出)
+ *       └─ 电流通路 → 取样电阻 → ADC0/ADC1 (静态功耗)
  *
  * 继电器:
  *   PA15 (swtich0) + PB14 (switch1) 同步 toggle
- *   信号通路 (UGBW/SR): 一路状态
- *   电流通路 (STATIC_PWR): 另一路状态
  */
 
 #include "ti_msp_dl_config.h"
@@ -54,8 +65,9 @@ volatile uint32_t gSampleRate = 0;
 volatile uint8_t  gSampMode  = 0;
 volatile uint32_t gTick      = 0;
 
-uint32_t freq ;
-uint32_t load ;
+uint32_t freq;       /* 当前 DDS 频率, CCS 监视用 */
+uint32_t load;       /* 当前 Timer LOAD, CCS 监视用 */
+
 /* ---- vmeas 滑动平均器 ---- */
 VMeasAvg_t gAvgCh0;
 VMeasAvg_t gAvgCh1;
@@ -65,42 +77,34 @@ VMeasAvg_t gAvgCh1;
 /* ================================================================
  *  继电器控制
  *
- *  PA15 (swtich0) + PB14 (switch1) 同步 toggle 切换电路
- *  - 信号通路: UGBW / SR 扫频时使用
- *  - 电流通路: 静态功耗测量时使用, 切换电流取样电阻到 ADC
+ *  PA15 (swtich0) + PB14 (switch1) 同步 toggle
+ *  上电默认: SR 电路
+ *  toggle 后: UGBW 电路
+ *  (静态功耗的继电器切换方式 TBD)
  * ================================================================ */
+static bool gRelayIsSR = true;   /* 上电默认 SR 电路 */
+
 static void Relay_toggle(void)
 {
     DL_GPIO_togglePins(swtich0_PORT, swtich0_PIN_15_PIN);
     DL_GPIO_togglePins(switch1_PORT, switch1_PIN_3_PIN);
+    gRelayIsSR = !gRelayIsSR;
 }
 
 /* ================================================================
- *  三阶段测试框架
- *
- *  级联自动切换尚未启用, 当前通过 gPhase 手动指定测试阶段。
- *  后续启用时只需在每阶段完成后修改 gPhase 并调用对应 init。
+ *  三阶段枚举
  * ================================================================ */
 typedef enum {
+    PHASE_SLEWRATE,     /* 压摆率         (上电默认) */
     PHASE_UGBW,         /* 单位增益带宽 */
-    PHASE_SLEWRATE,     /* 压摆率         */
-    PHASE_STATIC_PWR    /* 静态功耗       */
+    PHASE_STATIC_PWR    /* 静态功耗       (TBD) */
 } TestPhase_t;
 
-volatile TestPhase_t gPhase = PHASE_SLEWRATE;   /* 当前固定测试 SR */
+volatile TestPhase_t gPhase = PHASE_SLEWRATE;
 
-/* ---- UGBW 逐点扫频状态 (保留, UGBW 测试时解注释即可) ---- */
-// typedef enum {
-//     UGBW_PHASE_REF,
-//     UGBW_PHASE_SWEEP
-// } UGBW_SweepPhase_t;
-//
-// static UGBW_SweepPhase_t gSweepPhase = UGBW_PHASE_REF;
-// static int    gSweepIdx    = 0;
-// static float  gVppRef      = 0.0f;
-// static float  gPrevGain    = 1.0f;
-// static uint32_t gPrevFreq  = 0;
-
+/* ================================================================
+ *  UART 输出
+ * ================================================================ */
 static void UART_putString(const char *str)
 {
     while (*str) {
@@ -108,7 +112,9 @@ static void UART_putString(const char *str)
     }
 }
 
-/* ---- prepDMA: 配 DMA 准备触发, 不启动定时器 (三阶段共用) ---- */
+/* ================================================================
+ *  prepDMA: 配 DMA 准备触发, 不启动定时器 (三阶段共用)
+ * ================================================================ */
 static void prepDMA(void)
 {
     DL_DMA_disableChannel(DMA, DMA_CH0_CHAN_ID);
@@ -124,25 +130,6 @@ static void prepDMA(void)
     DL_DMA_enableChannel(DMA, DMA_CH0_CHAN_ID);
     DL_DMA_enableChannel(DMA, DMA_CH1_CHAN_ID);
 }
-
-/*
- * UGBW_prepNextPoint: 为下一个频点配 DDS 频率 + 定时器采样率 (欠采样)
- * LOAD = UGBW_ComputeLoad(freq), 即 fs = f × 25/26
- *
- * (UGBW 测试时解注释使用)
- */
-// static void UGBW_prepNextPoint(int idx)
-// {
-//     uint32_t target_freq = gUGBW_FreqTable[idx];
-//     load = UGBW_ComputeLoad(target_freq);
-//     float actual_fs = (float)TIMER_CLK_HZ / (float)(load + 1);
-//     float perfect_freq = actual_fs * 26.0f / 25.0f;
-//     Freq_convert(perfect_freq);
-//     AD9910_Delay_ms(1);
-//     DL_TimerA_setLoadValue(TIMER_0_INST, load);
-//     AD9910_Delay_ms(1);
-//     freq = (uint32_t)perfect_freq;
-// }
 
 int main(void)
 {
@@ -167,11 +154,10 @@ int main(void)
     VMeasAvg_Init(&gAvgCh1, 3.3f, 12);
 
     /*
-     * 首次采集: 根据当前阶段预配 DDS+Timer
-     *
-     * 当前: PHASE_SLEWRATE → SlewRate_prepNextPoint(0) → fs=2MHz, f=10kHz
-     * UGBW 时: UGBW_prepNextPoint(0)
+     * 上电: 继电器默认 SR 电路, 直接开始 SR 扫频
+     * (后续级联时, UGBW/STATIC_PWR 模块在 phase_transition 中 init)
      */
+    gPhase = PHASE_SLEWRATE;
     SlewRate_Init();
     SlewRate_prepNextPoint(0);
     prepDMA();
@@ -188,31 +174,31 @@ int main(void)
         gTick++;
 
         /* =========================================================
-         *  2. 打印 ADC1 原始波形 (测试时解注释)
-         * ========================================================= */
-        // for (int i = 0; i < ADC_BUF_SIZE; i++) {
-        //     sprintf(buf, "%5u\r\n", (unsigned int)gADC1Buf[i]);
-        //     UART_putString(buf);
-        // }
-
-        /* =========================================================
-         *  3. 公共测量: 读频率/采样率, VMeas 双通道
+         *  2. 读取当前阶段的频率/采样率参数
          * ========================================================= */
         uint32_t freq_cur;
         uint32_t load_cur;
-        float    fs_cur;
 
         if (gPhase == PHASE_SLEWRATE) {
             freq_cur = SlewRate_getCurrFreq();
             load_cur = SlewRate_getLoad();
+        } else if (gPhase == PHASE_UGBW) {
+            freq_cur = UGBW_getCurrFreq();
+            load_cur = UGBW_getLoad();
         } else {
-            /* UGBW / STATIC_PWR — 暂时用默认值 */
+            /* STATIC_PWR: 无扫频, DDS=0, 采样率不重要 */
             freq_cur = 0;
             load_cur = TIMA0->COUNTERREGS.LOAD;
         }
-        fs_cur       = (float)TIMER_CLK_HZ / (float)(load_cur + 1);
-        gSampleRate  = (uint32_t)(fs_cur + 0.5f);
 
+        float fs_cur = (float)TIMER_CLK_HZ / (float)(load_cur + 1);
+        gSampleRate  = (uint32_t)(fs_cur + 0.5f);
+        freq = freq_cur;
+        load = load_cur;
+
+        /* =========================================================
+         *  3. VMeas 双通道测幅 (各阶段都需要)
+         * ========================================================= */
         VMeasResult_t r0 = VMeas_measure(gADC0Buf, ADC_BUF_SIZE, 3.3f, 12);
         VMeasResult_t r1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
 
@@ -223,94 +209,31 @@ int main(void)
         gFreq1_x100 = (uint32_t)((float)freq_cur / 100.0f + 0.5f);
 
         /* =========================================================
-         *  4a. UGBW 扫频状态机 (保留, UGBW 测试时解注释)
+         *  4. 当前阶段处理
          * ========================================================= */
-        // if (gPhase == PHASE_UGBW) {
-        //     if (gSweepPhase == UGBW_PHASE_REF) {
-        //         if (r1.vpp > 0) {
-        //             gVppRef     = (float)r1.vpp;
-        //             gPrevGain   = 1.0f;
-        //             gPrevFreq   = freq_cur;
-        //             gSweepPhase = UGBW_PHASE_SWEEP;
-        //             gSweepIdx   = 1;
-        //
-        //             sprintf(buf,
-        //                 "## UGBW_REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz\r\n",
-        //                 (unsigned long)freq_cur, (double)gVppRef,
-        //                 (double)fs_cur / 1000.0);
-        //             UART_putString(buf);
-        //         } else {
-        //             UART_putString("## UGBW_ERR: no signal at ref freq!\r\n");
-        //         }
-        //     } else {  /* UGBW_PHASE_SWEEP */
-        //         float gain_norm;
-        //         if (r1.vpp > 0 && gVppRef > 1.0f) {
-        //             gain_norm = (float)r1.vpp / gVppRef;
-        //         } else {
-        //             gain_norm = gPrevGain;
-        //         }
-        //
-        //         float fa_cur = UGBW_ComputeAlias((float)freq_cur, load_cur);
-        //
-        //         sprintf(buf,
-        //             "UGBW#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
-        //             gSweepIdx, (unsigned long)freq_cur,
-        //             (unsigned int)r1.vpp, (double)gain_norm,
-        //             (double)fs_cur / 1000.0, (double)fa_cur / 1000.0,
-        //             (unsigned long)load_cur);
-        //         UART_putString(buf);
-        //
-        //         /* 检测 -3dB 穿越 */
-        //         if (gain_norm < 0.707f && gPrevGain >= 0.707f && gSweepIdx > 0) {
-        //             float f_ugbw;
-        //             if (gain_norm < gPrevGain) {
-        //                 float t = (0.707f - gPrevGain) / (gain_norm - gPrevGain);
-        //                 f_ugbw = (float)gPrevFreq
-        //                        + t * (float)(freq_cur - gPrevFreq);
-        //             } else {
-        //                 f_ugbw = (float)gPrevFreq;
-        //             }
-        //             sprintf(buf,
-        //                 ">>> -3dB @ %.0f Hz | lo=%luHz(g=%.3f) hi=%luHz(g=%.3f) <<<\r\n",
-        //                 (double)f_ugbw,
-        //                 (unsigned long)gPrevFreq, (double)gPrevGain,
-        //                 (unsigned long)freq_cur, (double)gain_norm);
-        //             UART_putString(buf);
-        //
-        //             gSweepPhase = UGBW_PHASE_REF;
-        //             gSweepIdx   = 0;
-        //         } else {
-        //             gPrevGain = gain_norm;
-        //             gPrevFreq = freq_cur;
-        //             gSweepIdx++;
-        //
-        //             if (gSweepIdx >= UGBW_N_POINTS) {
-        //                 UART_putString(
-        //                     ">>> -3dB NOT REACHED (>2MHz), restart <<<\r\n");
-        //                 gSweepPhase = UGBW_PHASE_REF;
-        //                 gSweepIdx   = 0;
-        //             }
-        //         }
-        //     }
-        // }
+        bool phase_done = false;
 
-        /* =========================================================
-         *  4b. SR 压摆率扫频状态机 (当前激活)
-         *      调用 slewrate 模块封装好的 Process 函数
-         * ========================================================= */
+        /* ---- 4a. 压摆率 (当前激活) ---- */
         if (gPhase == PHASE_SLEWRATE) {
             char srMsg[160];
-            SlewRate_Process(gADC0Buf, gADC1Buf, ADC_BUF_SIZE,
-                             &r0, &r1, gSampleRate,
-                             &gSR0_x100, &gSR1_x100,
-                             srMsg, sizeof(srMsg));
+            phase_done = SlewRate_Process(gADC0Buf, gADC1Buf, ADC_BUF_SIZE,
+                                          &r0, &r1, gSampleRate,
+                                          &gSR0_x100, &gSR1_x100,
+                                          srMsg, sizeof(srMsg));
             if (srMsg[0] != '\0') {
                 UART_putString(srMsg);
             }
         }
-
-        /* ---- 静态功耗 (保留, 测试时解注释) ---- */
-        // if (gPhase == PHASE_STATIC_PWR) {
+        /* ---- 4b. 单位增益带宽 (解注释即激活) ---- */
+        // else if (gPhase == PHASE_UGBW) {
+        //     char ugbwMsg[160];
+        //     phase_done = UGBW_Process(&r1, ugbwMsg, sizeof(ugbwMsg));
+        //     if (ugbwMsg[0] != '\0') {
+        //         UART_putString(ugbwMsg);
+        //     }
+        // }
+        /* ---- 4c. 静态功耗 (TBD, 解注释即激活) ---- */
+        // else if (gPhase == PHASE_STATIC_PWR) {
         //     float rShunt = 30.0f;
         //     float gain   = 600.0f;
         //     float vccP   = 12.0f;
@@ -323,27 +246,72 @@ int main(void)
         //     gPwr_uW   = gPwr_uWp + gPwr_uWn;
         //
         //     sprintf(buf,
-        //         "## PWR: Icc+=%luuA Icc-=%luuA P+=%luuW P-=%luuW Ptot=%luuW\r\n",
+        //         "## PWR: Icc+=%luuA Icc-=%luuA "
+        //         "P+=%luuW P-=%luuW Ptot=%luuW\r\n",
         //         (unsigned long)gIccP_uA, (unsigned long)gIccN_uA,
         //         (unsigned long)gPwr_uWp, (unsigned long)gPwr_uWn,
         //         (unsigned long)gPwr_uW);
         //     UART_putString(buf);
+        //
+        //     phase_done = true;  /* 单次测量即完成, 进入下一阶段 */
         // }
 
         /* =========================================================
-         *  5. 准备下一次采集
+         *  5. 阶段切换 (完全体级联, 当前仅 SR 自循环)
          *
-         *  当前: PHASE_SLEWRATE → SlewRate_prepNextPoint()
-         *  UGBW 时解注释: UGBW_prepNextPoint(gSweepIdx)
-         *  STATIC_PWR 时: 无需扫频, 可固定间隔重测
+         *  完全体逻辑 (解注释后生效):
+         *    SR 完成 → toggle 继电器 → UGBW 电路 → UGBW 扫频
+         *    UGBW 完成 → (TBD) → 静态功耗
+         *    静态功耗完成 → toggle 继电器 → SR 电路 → SR 扫频
          * ========================================================= */
-        SlewRate_prepNextPoint(SlewRate_getCurrIdx());
-        // UGBW_prepNextPoint(gSweepIdx);   /* UGBW 测试时解注释, 同时注释上行 */
+        if (phase_done) {
+            /*
+             * ==== 完全体级联 (解注释即生效) ====
+             *
+             * if (gPhase == PHASE_SLEWRATE) {
+             *     // SR 完成 → 切到 UGBW 电路
+             *     Relay_toggle();
+             *     gPhase = PHASE_UGBW;
+             *     UGBW_ScanInit();
+             *     UART_putString(">>> SWITCH: SR → UGBW\r\n");
+             * }
+             * else if (gPhase == PHASE_UGBW) {
+             *     // UGBW 完成 → 静态功耗 (继电器切换方式 TBD)
+             *     // Relay_toggle();  // 可能切换或不切换, TBD
+             *     gPhase = PHASE_STATIC_PWR;
+             *     UART_putString(">>> SWITCH: UGBW → STATIC_PWR\r\n");
+             * }
+             * else if (gPhase == PHASE_STATIC_PWR) {
+             *     // 静态功耗完成 → 切回 SR 电路
+             *     Relay_toggle();
+             *     gPhase = PHASE_SLEWRATE;
+             *     SlewRate_Init();
+             *     UART_putString(">>> SWITCH: STATIC_PWR → SR\r\n");
+             * }
+             */
+
+            /* 当前: SR 自循环 (Process 内部已重置状态, 无需额外动作) */
+            UART_putString(">>> SR loop restart\r\n");
+        }
+
+        /* =========================================================
+         *  6. 准备下一次采集
+         * ========================================================= */
+        if (gPhase == PHASE_SLEWRATE) {
+            SlewRate_prepNextPoint(SlewRate_getCurrIdx());
+        } else if (gPhase == PHASE_UGBW) {
+            UGBW_prepNextPoint(UGBW_getCurrIdx());
+        }
+        /* STATIC_PWR: 无扫频, 不 prep (或保持当前 Timer 配置) */
+
         prepDMA();
         DL_TimerA_startCounter(TIMER_0_INST);
     }
 }
 
+/* ================================================================
+ *  ADC DMA 完成中断
+ * ================================================================ */
 void ADC12_0_INST_IRQHandler(void)
 {
     switch (DL_ADC12_getPendingInterrupt(ADC12_0_INST)) {
