@@ -89,47 +89,6 @@ typedef enum {
 
 volatile TestPhase_t gPhase = PHASE_SLEWRATE;   /* 当前固定测试 SR */
 
-/* ================================================================
- *  SR 压摆率扫频频率表 (10kHz ~ 500kHz, 对数步进, 18点)
- *
- *  fs = 2MHz 固定过采样, 保证 500kHz 时仍有 ~4 点/周期
- *  过零点 4 点最小二乘拟合足够
- * ================================================================ */
-#define SR_N_POINTS  18
-
-const uint32_t gSR_FreqTable[SR_N_POINTS] = {
-     10000,   /*  0 */
-     12587,   /*  1 */
-     15845,   /*  2 */
-     19945,   /*  3 */
-     25105,   /*  4 */
-     31601,   /*  5 */
-     39777,   /*  6 */
-     50068,   /*  7 */
-     63022,   /*  8 */
-     79329,   /*  9 */
-     99856,   /* 10 */
-    125693,   /* 11 */
-    158217,   /* 12 */
-    199154,   /* 13 */
-    250686,   /* 14 */
-    315550,   /* 15 */
-    397200,   /* 16 */
-    499986,   /* 17 */
-};
-
-/* ---- SR 扫频状态 ---- */
-typedef enum {
-    SR_PHASE_REF,       /* 最低频点取基准斜率 */
-    SR_PHASE_SWEEP      /* 逐点扫频, 检测斜率饱和 */
-} SR_SweepPhase_t;
-
-static SR_SweepPhase_t gSRPhase          = SR_PHASE_REF;
-static int             gSRSweepIdx        = 0;
-static float           gSRSlopeRef_x1000  = 0.0f;   /* 基准斜率 (ADC1)     */
-static float           gSRPrevSlope_x1000 = 0.0f;
-static uint32_t        gSRPrevFreq        = 0;
-
 /* ---- UGBW 逐点扫频状态 (保留, UGBW 测试时解注释即可) ---- */
 // typedef enum {
 //     UGBW_PHASE_REF,
@@ -149,8 +108,8 @@ static void UART_putString(const char *str)
     }
 }
 
-/* ---- UGBW_prepDMA: 配 DMA 准备触发, 不启动定时器 (UGBW/SR 共用) ---- */
-static void UGBW_prepDMA(void)
+/* ---- prepDMA: 配 DMA 准备触发, 不启动定时器 (三阶段共用) ---- */
+static void prepDMA(void)
 {
     DL_DMA_disableChannel(DMA, DMA_CH0_CHAN_ID);
     DL_DMA_disableChannel(DMA, DMA_CH1_CHAN_ID);
@@ -185,30 +144,6 @@ static void UGBW_prepDMA(void)
 //     freq = (uint32_t)perfect_freq;
 // }
 
-/*
- * SR_prepNextPoint: 为下一个 SR 扫频频点配 DDS + 定时器 (过采样)
- *
- * fs = 2MHz 固定 (LOAD=15)
- * DDS 频率直接写目标频率, 无需混叠修正 (fs >> f 过采样)
- */
-static void SR_prepNextPoint(int idx)
-{
-    uint32_t target_freq = gSR_FreqTable[idx];
-
-    /* 固定 LOAD=15 → fs = 32MHz/16 = 2MHz */
-    load = 15UL;
-
-    /* DDS 频率: 直接写目标频率, 过采样无需混叠修正 */
-    Freq_convert((float)target_freq);
-    AD9910_Delay_ms(1);
-
-    /* 写定时器 LOAD */
-    DL_TimerA_setLoadValue(TIMER_0_INST, load);
-    AD9910_Delay_ms(1);
-
-    freq = target_freq;
-}
-
 int main(void)
 {
     char buf[160];
@@ -234,11 +169,12 @@ int main(void)
     /*
      * 首次采集: 根据当前阶段预配 DDS+Timer
      *
-     * 当前: PHASE_SLEWRATE → SR_prepNextPoint(0) → fs=2MHz, f=10kHz
+     * 当前: PHASE_SLEWRATE → SlewRate_prepNextPoint(0) → fs=2MHz, f=10kHz
      * UGBW 时: UGBW_prepNextPoint(0)
      */
-    SR_prepNextPoint(0);
-    UGBW_prepDMA();
+    SlewRate_Init();
+    SlewRate_prepNextPoint(0);
+    prepDMA();
     DL_TimerA_startCounter(TIMER_0_INST);
 
     while (1) {
@@ -262,18 +198,28 @@ int main(void)
         /* =========================================================
          *  3. 公共测量: 读频率/采样率, VMeas 双通道
          * ========================================================= */
-        uint32_t freq_cur = gSR_FreqTable[gSRSweepIdx];
-        uint32_t load_cur = TIMA0->COUNTERREGS.LOAD;
-        float fs_cur = (float)TIMER_CLK_HZ / (float)(load_cur + 1);
+        uint32_t freq_cur;
+        uint32_t load_cur;
+        float    fs_cur;
+
+        if (gPhase == PHASE_SLEWRATE) {
+            freq_cur = SlewRate_getCurrFreq();
+            load_cur = SlewRate_getLoad();
+        } else {
+            /* UGBW / STATIC_PWR — 暂时用默认值 */
+            freq_cur = 0;
+            load_cur = TIMA0->COUNTERREGS.LOAD;
+        }
+        fs_cur       = (float)TIMER_CLK_HZ / (float)(load_cur + 1);
+        gSampleRate  = (uint32_t)(fs_cur + 0.5f);
 
         VMeasResult_t r0 = VMeas_measure(gADC0Buf, ADC_BUF_SIZE, 3.3f, 12);
         VMeasResult_t r1 = VMeas_measure(gADC1Buf, ADC_BUF_SIZE, 3.3f, 12);
-        gSampleRate = (uint32_t)(fs_cur + 0.5f);
 
         /* ---- 更新通用调试变量 ---- */
-        gVpp0      = r0.vpp;
-        gVpp1      = r1.vpp;
-        gFreq0_x100 = 0;   /* 置零, 无混叠下 f_alias=f */
+        gVpp0       = r0.vpp;
+        gVpp1       = r1.vpp;
+        gFreq0_x100 = 0;
         gFreq1_x100 = (uint32_t)((float)freq_cur / 100.0f + 0.5f);
 
         /* =========================================================
@@ -289,12 +235,12 @@ int main(void)
         //             gSweepIdx   = 1;
         //
         //             sprintf(buf,
-        //                 "## REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz\r\n",
+        //                 "## UGBW_REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz\r\n",
         //                 (unsigned long)freq_cur, (double)gVppRef,
         //                 (double)fs_cur / 1000.0);
         //             UART_putString(buf);
         //         } else {
-        //             UART_putString("## ERR: no signal at ref freq!\r\n");
+        //             UART_putString("## UGBW_ERR: no signal at ref freq!\r\n");
         //         }
         //     } else {  /* UGBW_PHASE_SWEEP */
         //         float gain_norm;
@@ -307,7 +253,7 @@ int main(void)
         //         float fa_cur = UGBW_ComputeAlias((float)freq_cur, load_cur);
         //
         //         sprintf(buf,
-        //             "#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
+        //             "UGBW#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
         //             gSweepIdx, (unsigned long)freq_cur,
         //             (unsigned int)r1.vpp, (double)gain_norm,
         //             (double)fs_cur / 1000.0, (double)fa_cur / 1000.0,
@@ -331,7 +277,6 @@ int main(void)
         //                 (unsigned long)freq_cur, (double)gain_norm);
         //             UART_putString(buf);
         //
-        //             /* 重新开始扫频 */
         //             gSweepPhase = UGBW_PHASE_REF;
         //             gSweepIdx   = 0;
         //         } else {
@@ -351,97 +296,16 @@ int main(void)
 
         /* =========================================================
          *  4b. SR 压摆率扫频状态机 (当前激活)
-         *
-         *  判据: 过零点斜率不再随频率线性增长 → SR 已饱和
-         *  基准: 第0点 10kHz (正弦区, 斜率 = πf·Vpp)
-         *  检测: 实测斜率 / 预期斜率 < 0.5 → SR 饱和
+         *      调用 slewrate 模块封装好的 Process 函数
          * ========================================================= */
         if (gPhase == PHASE_SLEWRATE) {
-            /* 双通道过零点斜率 */
-            uint32_t slope0 = SlewRate_zeroCrossSlope(gADC0Buf,
-                                    ADC_BUF_SIZE, r0.vdc);
-            uint32_t slope1 = SlewRate_zeroCrossSlope(gADC1Buf,
-                                    ADC_BUF_SIZE, r1.vdc);
-
-            /* 换算为 SR (V/μs × 100) */
-            gSR0_x100 = SlewRate_slopeToSR(slope0, gSampleRate, 3.3f, 12);
-            gSR1_x100 = SlewRate_slopeToSR(slope1, gSampleRate, 3.3f, 12);
-
-            if (gSRPhase == SR_PHASE_REF) {
-                /* ---- 第0点: 记录基准斜率 ---- */
-                if (slope1 > 0) {
-                    gSRSlopeRef_x1000  = (float)slope1;
-                    gSRPrevSlope_x1000 = (float)slope1;
-                    gSRPrevFreq        = freq_cur;
-                    gSRPhase           = SR_PHASE_SWEEP;
-                    gSRSweepIdx        = 1;
-
-                    sprintf(buf,
-                        "## SR_REF: f=%luHz slp0=%lu slp1=%lu_x1000 "
-                        "SR0=%lu SR1=%lu fs=%.0fkHz\r\n",
-                        (unsigned long)freq_cur,
-                        (unsigned long)slope0, (unsigned long)slope1,
-                        (unsigned long)gSR0_x100, (unsigned long)gSR1_x100,
-                        (double)fs_cur / 1000.0);
-                    UART_putString(buf);
-                } else {
-                    UART_putString("## SR_ERR: no zero-crossing at ref freq!\r\n");
-                }
-            } else {  /* SR_PHASE_SWEEP */
-                /*
-                 * 预期斜率 = 基准斜率 × (f_cur / f_ref)
-                 * 因为正弦区过零点斜率 = π·Vpp·f, 与 f 成正比
-                 */
-                float expected = gSRSlopeRef_x1000
-                               * (float)freq_cur / (float)gSR_FreqTable[0];
-                float ratio = (expected > 0.1f)
-                            ? (float)slope1 / expected
-                            : 1.0f;
-
-                sprintf(buf,
-                    "SR#%2d f=%6luHz slp=%5lu_x1000 exp=%.0f ratio=%.3f "
-                    "SR0=%lu SR1=%lu\r\n",
-                    gSRSweepIdx, (unsigned long)freq_cur,
-                    (unsigned long)slope1, (double)expected, (double)ratio,
-                    (unsigned long)gSR0_x100, (unsigned long)gSR1_x100);
-                UART_putString(buf);
-
-                /*
-                 * SR 饱和判据:
-                 *   实测/预期 < 0.5 且已经跑了 2 点以上
-                 *   说明频率涨了但斜率没跟上 → SR 已经限制输出
-                 */
-                if (ratio < 0.5f && gSRSweepIdx > 1) {
-                    /* 报告当前 SR 值 (ADC1 通道) */
-                    uint32_t sr_final = (uint32_t)(
-                        (float)gSR1_x100
-                        + (float)gSRPrevSlope_x1000
-                            / gSRSlopeRef_x1000 * (float)gSR1_x100
-                        ) / 2UL;  /* 取当前与上一点的中间值 */
-
-                    sprintf(buf,
-                        ">>> SR=%.2fV/us @ f=%luHz "
-                        "(slp=%lu_x1000 ratio=%.3f) <<<\r\n",
-                        (double)sr_final / 100.0,
-                        (unsigned long)freq_cur,
-                        (unsigned long)slope1, (double)ratio);
-                    UART_putString(buf);
-
-                    /* 重新开始 SR 扫频 */
-                    gSRPhase    = SR_PHASE_REF;
-                    gSRSweepIdx = 0;
-                } else {
-                    gSRPrevSlope_x1000 = (float)slope1;
-                    gSRPrevFreq        = freq_cur;
-                    gSRSweepIdx++;
-
-                    if (gSRSweepIdx >= SR_N_POINTS) {
-                        UART_putString(
-                            ">>> SR NOT REACHED (>500kHz), restart <<<\r\n");
-                        gSRPhase    = SR_PHASE_REF;
-                        gSRSweepIdx = 0;
-                    }
-                }
+            char srMsg[160];
+            SlewRate_Process(gADC0Buf, gADC1Buf, ADC_BUF_SIZE,
+                             &r0, &r1, gSampleRate,
+                             &gSR0_x100, &gSR1_x100,
+                             srMsg, sizeof(srMsg));
+            if (srMsg[0] != '\0') {
+                UART_putString(srMsg);
             }
         }
 
@@ -469,13 +333,13 @@ int main(void)
         /* =========================================================
          *  5. 准备下一次采集
          *
-         *  当前: PHASE_SLEWRATE → SR_prepNextPoint()
+         *  当前: PHASE_SLEWRATE → SlewRate_prepNextPoint()
          *  UGBW 时解注释: UGBW_prepNextPoint(gSweepIdx)
          *  STATIC_PWR 时: 无需扫频, 可固定间隔重测
          * ========================================================= */
-        SR_prepNextPoint(gSRSweepIdx);
+        SlewRate_prepNextPoint(SlewRate_getCurrIdx());
         // UGBW_prepNextPoint(gSweepIdx);   /* UGBW 测试时解注释, 同时注释上行 */
-        UGBW_prepDMA();
+        prepDMA();
         DL_TimerA_startCounter(TIMER_0_INST);
     }
 }

@@ -16,9 +16,215 @@
  * 为什么 4 点而非 5 点:
  *   - 4 点对称于过零点 (两边各 2 点)
  *   - 避免混入远离过零点的采样, 那里斜率已开始弯曲
+ *
+ * ================================================================
+ *  SR 扫频状态机:
+ *   阶段1 REF : 最低频(10kHz)取基准斜率, 确认正弦区
+ *   阶段2 SWEEP: 逐点扫频, 检测斜率饱和
+ *
+ *   判据: 实测斜率 / 预期斜率 < 0.5
+ *         预期斜率 = 基准斜率 × (f_cur / f_ref)
+ *
+ *   采样: fs = 2MHz 固定过采样 (LOAD=15)
+ * ================================================================
  */
 
 #include "slewrate.h"
+#include "AD9910.h"
+#include "ti_msp_dl_config.h"
+#include <stdio.h>
+
+#define SR_TIMER_CLK_HZ  32000000UL
+#define SR_LOAD           15UL         /* fs = 32MHz/16 = 2MHz */
+
+/* ================================================================
+ *  SR 扫频频率表 (10kHz ~ 500kHz, 对数步进, 18点)
+ * ================================================================ */
+const uint32_t gSR_FreqTable[SR_N_POINTS] = {
+     10000,   /*  0 */
+     12587,   /*  1 */
+     15845,   /*  2 */
+     19945,   /*  3 */
+     25105,   /*  4 */
+     31601,   /*  5 */
+     39777,   /*  6 */
+     50068,   /*  7 */
+     63022,   /*  8 */
+     79329,   /*  9 */
+     99856,   /* 10 */
+    125693,   /* 11 */
+    158217,   /* 12 */
+    199154,   /* 13 */
+    250686,   /* 14 */
+    315550,   /* 15 */
+    397200,   /* 16 */
+    499986,   /* 17 */
+};
+
+/* ---- SR 扫频状态 (模块内部) ---- */
+static SRSweepPhase_t gSRPhase          = SR_PHASE_REF;
+static int           gSRSweepIdx        = 0;
+static float         gSRSlopeRef_x1000  = 0.0f;
+static float         gSRPrevSlope_x1000 = 0.0f;
+static uint32_t      gSRPrevFreq        = 0;
+
+/* ================================================================
+ *  SR 扫频 API
+ * ================================================================ */
+
+void SlewRate_Init(void)
+{
+    gSRPhase          = SR_PHASE_REF;
+    gSRSweepIdx        = 0;
+    gSRSlopeRef_x1000  = 0.0f;
+    gSRPrevSlope_x1000 = 0.0f;
+    gSRPrevFreq        = 0;
+}
+
+void SlewRate_prepNextPoint(int idx)
+{
+    uint32_t target_freq = gSR_FreqTable[idx];
+
+    /* DDS 频率: 直接写目标频率, 过采样无需混叠修正 */
+    Freq_convert((float)target_freq);
+    AD9910_Delay_ms(1);
+
+    /* 固定 LOAD=15 → fs = 32MHz/16 = 2MHz */
+    DL_TimerA_setLoadValue(TIMER_0_INST, SR_LOAD);
+    AD9910_Delay_ms(1);
+}
+
+int SlewRate_getCurrIdx(void)
+{
+    return gSRSweepIdx;
+}
+
+uint32_t SlewRate_getCurrFreq(void)
+{
+    return gSR_FreqTable[gSRSweepIdx];
+}
+
+uint32_t SlewRate_getLoad(void)
+{
+    return SR_LOAD;
+}
+
+uint32_t SlewRate_getSampleRate(void)
+{
+    return SR_TIMER_CLK_HZ / (SR_LOAD + 1UL);
+}
+
+/*
+ * SlewRate_Process: SR 扫频状态机
+ *
+ * 返回 true  → SR 已找到
+ * 返回 false → 扫频继续
+ * msgOut 始终写入当前信息, 调用者按需 UART 发送
+ */
+bool SlewRate_Process(const uint16_t *bufCh0, const uint16_t *bufCh1, int n,
+                      const VMeasResult_t *r0, const VMeasResult_t *r1,
+                      uint32_t sampleRate,
+                      volatile uint32_t *gSR0, volatile uint32_t *gSR1,
+                      char *msgOut, int msgLen)
+{
+    bool found = false;
+
+    if (msgOut && msgLen > 0) msgOut[0] = '\0';
+
+    /* ---- 双通道过零点斜率 ---- */
+    uint32_t slope0 = SlewRate_zeroCrossSlope(bufCh0, n, r0->vdc);
+    uint32_t slope1 = SlewRate_zeroCrossSlope(bufCh1, n, r1->vdc);
+
+    /* 换算为 SR (V/μs × 100) */
+    *gSR0 = SlewRate_slopeToSR(slope0, sampleRate, 3.3f, 12);
+    *gSR1 = SlewRate_slopeToSR(slope1, sampleRate, 3.3f, 12);
+
+    uint32_t freq_cur = gSR_FreqTable[gSRSweepIdx];
+
+    if (gSRPhase == SR_PHASE_REF) {
+        /* ---- 第0点: 记录基准斜率 ---- */
+        if (slope1 > 0) {
+            gSRSlopeRef_x1000  = (float)slope1;
+            gSRPrevSlope_x1000 = (float)slope1;
+            gSRPrevFreq        = freq_cur;
+            gSRPhase           = SR_PHASE_SWEEP;
+            gSRSweepIdx        = 1;
+
+            if (msgOut) {
+                sprintf(msgOut,
+                    "## SR_REF: f=%luHz slp0=%lu slp1=%lu_x1000 "
+                    "SR0=%lu SR1=%lu fs=%lukHz\r\n",
+                    (unsigned long)freq_cur,
+                    (unsigned long)slope0, (unsigned long)slope1,
+                    (unsigned long)*gSR0, (unsigned long)*gSR1,
+                    (unsigned long)(sampleRate / 1000UL));
+            }
+        } else {
+            if (msgOut) {
+                sprintf(msgOut,
+                    "## SR_ERR: no zero-crossing at ref freq!\r\n");
+            }
+        }
+    } else {  /* SR_PHASE_SWEEP */
+        /*
+         * 预期斜率 = 基准斜率 × (f_cur / f_ref)
+         * 正弦区过零点斜率 = π·Vpp·f, 与 f 成正比
+         */
+        float expected = gSRSlopeRef_x1000
+                       * (float)freq_cur / (float)gSR_FreqTable[0];
+        float ratio = (expected > 0.1f)
+                    ? (float)slope1 / expected
+                    : 1.0f;
+
+        if (msgOut) {
+            sprintf(msgOut,
+                "SR#%2d f=%6luHz slp=%5lu_x1000 exp=%.0f ratio=%.3f "
+                "SR0=%lu SR1=%lu\r\n",
+                gSRSweepIdx, (unsigned long)freq_cur,
+                (unsigned long)slope1, (double)expected, (double)ratio,
+                (unsigned long)*gSR0, (unsigned long)*gSR1);
+        }
+
+        /*
+         * SR 饱和判据:
+         *   实测/预期 < 0.5 且已跑 2 点以上
+         *   频率涨了但斜率没跟上 → SR 已限制输出
+         */
+        if (ratio < 0.5f && gSRSweepIdx > 1) {
+            /* SR 取当前点 SR 值 */
+            if (msgOut) {
+                int len = strlen(msgOut);
+                sprintf(msgOut + len,
+                    ">>> SR=%.2fV/us @ f=%luHz "
+                    "(slp=%lu_x1000 ratio=%.3f) <<<\r\n",
+                    (double)*gSR1 / 100.0,
+                    (unsigned long)freq_cur,
+                    (unsigned long)slope1, (double)ratio);
+            }
+
+            /* 重新开始 SR 扫频 */
+            gSRPhase    = SR_PHASE_REF;
+            gSRSweepIdx = 0;
+            found = true;
+        } else {
+            gSRPrevSlope_x1000 = (float)slope1;
+            gSRPrevFreq        = freq_cur;
+            gSRSweepIdx++;
+
+            if (gSRSweepIdx >= SR_N_POINTS) {
+                if (msgOut) {
+                    int len = strlen(msgOut);
+                    sprintf(msgOut + len,
+                        ">>> SR NOT REACHED (>500kHz), restart <<<\r\n");
+                }
+                gSRPhase    = SR_PHASE_REF;
+                gSRSweepIdx = 0;
+            }
+        }
+    }
+
+    return found;
+}
 
 /* ================================================================
  *  过零点斜率 (LSB/采样间隔 × 1000)
