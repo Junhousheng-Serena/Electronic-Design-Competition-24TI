@@ -22,10 +22,9 @@
  *
  * 硬件拓扑:
  *   AD9910 DDS → 外部放大(>8V) → [继电器]
- *       ├─ SR 电路  → 待测运放 → ADC1 (运放输出)
- *       │                       ADC0 (直接回采参考)
- *       ├─ UGBW 电路 → 待测运放 → ADC1 (运放输出)
- *       └─ 电流通路 → 取样电阻 → ADC0/ADC1 (静态功耗)
+ *       ├─ SR 电路  → 待测运放 → ADC0 (过零点斜率测 SR)
+ *       ├─ UGBW 电路 → 待测运放 → ADC1 (测幅求 -3dB)
+ *       └─ 电流通路 → 取样电阻 → ADC0/ADC1 (静态功耗, TBD)
  *
  * 继电器:
  *   PA15 (swtich0) + PB14 (switch1) 同步 toggle
@@ -211,12 +210,12 @@ int main(void)
          * ========================================================= */
         bool phase_done = false;
 
-        /* ---- 4a. 压摆率 (当前激活) ---- */
+        /* ---- 4a. 压摆率 (当前激活, 单通道 ADC0) ---- */
         if (gPhase == PHASE_SLEWRATE) {
             char srMsg[160];
-            phase_done = SlewRate_Process(gADC0Buf, gADC1Buf, ADC_BUF_SIZE,
-                                          &r0, &r1, gSampleRate,
-                                          &gSR0_x100, &gSR1_x100,
+            phase_done = SlewRate_Process(gADC0Buf, ADC_BUF_SIZE,
+                                          &r0, gSampleRate,
+                                          &gSR0_x100,
                                           srMsg, sizeof(srMsg));
             if (srMsg[0] != '\0') {
                 UART_putString(srMsg);
