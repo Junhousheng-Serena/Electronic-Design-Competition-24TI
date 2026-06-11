@@ -37,6 +37,7 @@
 #include "AD9910.h"
 #include "static_pwr.h"
 #include "ugbw.h"
+#include <stdio.h>
 
 
 #define ADC_BUF_SIZE 1024
@@ -192,6 +193,13 @@ int main(void)
         gSampleRate  = (uint32_t)(fs_cur + 0.5f);
         freq = freq_cur;
         load = load_cur;
+
+        /* ---- 打印 ADC0 原始波形 (测试时解注释, 需配合 char buf[160]) ----
+        for (int i = 0; i < ADC_BUF_SIZE; i++) {
+            sprintf(buf, "%5u\r\n", (unsigned int)gADC0Buf[i]);
+            UART_putString(buf);
+        }
+        */
 
         /* =========================================================
          *  3. VMeas 双通道测幅 (各阶段都需要)
