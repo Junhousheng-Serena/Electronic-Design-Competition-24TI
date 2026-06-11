@@ -37,7 +37,6 @@
 #include "AD9910.h"
 #include "static_pwr.h"
 #include "ugbw.h"
-#include <stdio.h>
 
 
 #define ADC_BUF_SIZE 1024
@@ -137,7 +136,8 @@ int main(void)
 
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
     Init_ad9910();
-    Write_Amplitude(50);   /* DDS 输出幅度, 经外部放大后 >8V 进运放 */
+    Write_Amplitude(450);   /* DDS 450mV, 经外部放大后 >8V 进运放 (SR 用) */
+                                    /* UGBW 时改回 50mV */
 
     /* ---- DMA 源地址 (一次配置, 不变) ---- */
     DL_DMA_setSrcAddr(DMA, DMA_CH0_CHAN_ID,
@@ -196,7 +196,7 @@ int main(void)
 
         /* ---- 打印 ADC0 原始波形 ---- */
         {
-            char buf[64];
+            char buf[128];
             for (int i = 0; i < ADC_BUF_SIZE; i++) {
                 sprintf(buf, "%5u\r\n", (unsigned int)gADC0Buf[i]);
                 UART_putString(buf);
