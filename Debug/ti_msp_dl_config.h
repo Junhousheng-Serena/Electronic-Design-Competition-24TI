@@ -151,6 +151,18 @@ extern "C" {
 /* Defines for USER_LED_1: GPIOA.0 with pinCMx 1 on package pin 33 */
 #define GPIO_LEDS_USER_LED_1_PIN                                 (DL_GPIO_PIN_0)
 #define GPIO_LEDS_USER_LED_1_IOMUX                                (IOMUX_PINCM1)
+/* Port definition for Pin Group swtich0 */
+#define swtich0_PORT                                                     (GPIOA)
+
+/* Defines for PIN_15: GPIOA.15 with pinCMx 37 on package pin 8 */
+#define swtich0_PIN_15_PIN                                      (DL_GPIO_PIN_15)
+#define swtich0_PIN_15_IOMUX                                     (IOMUX_PINCM37)
+/* Port definition for Pin Group switch1 */
+#define switch1_PORT                                                     (GPIOB)
+
+/* Defines for PIN_3: GPIOB.14 with pinCMx 31 on package pin 2 */
+#define switch1_PIN_3_PIN                                       (DL_GPIO_PIN_14)
+#define switch1_PIN_3_IOMUX                                      (IOMUX_PINCM31)
 /* Port definition for Pin Group AD9910A */
 #define AD9910A_PORT                                                     (GPIOA)
 

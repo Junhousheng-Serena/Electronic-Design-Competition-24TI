@@ -133,8 +133,6 @@ static void prepDMA(void)
 
 int main(void)
 {
-    char buf[160];
-
     SYSCFG_DL_init();
 
     /* ---- AD9910 初始化 (CFR1[13]=1, 相位累加器自动清零) ---- */
@@ -232,7 +230,7 @@ int main(void)
         //         UART_putString(ugbwMsg);
         //     }
         // }
-        /* ---- 4c. 静态功耗 (TBD, 解注释即激活) ---- */
+        /* ---- 4c. 静态功耗 (TBD, 解注释时需同时恢复 char buf[160]) ---- */
         // else if (gPhase == PHASE_STATIC_PWR) {
         //     float rShunt = 30.0f;
         //     float gain   = 600.0f;

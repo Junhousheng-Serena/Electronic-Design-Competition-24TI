@@ -33,6 +33,7 @@
 #include "AD9910.h"
 #include "ti_msp_dl_config.h"
 #include <stdio.h>
+#include <string.h>
 
 #define SR_TIMER_CLK_HZ  32000000UL
 #define SR_LOAD           15UL         /* fs = 32MHz/16 = 2MHz */

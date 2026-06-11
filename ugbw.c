@@ -14,6 +14,7 @@
 #include "ti_msp_dl_config.h"
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #define UGBW_TIMER_CLK_HZ  32000000UL
 
