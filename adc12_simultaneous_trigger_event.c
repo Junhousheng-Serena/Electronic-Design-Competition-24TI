@@ -194,12 +194,14 @@ int main(void)
         freq = freq_cur;
         load = load_cur;
 
-        /* ---- 打印 ADC0 原始波形 (测试时解注释, 需配合 char buf[160]) ----
-        for (int i = 0; i < ADC_BUF_SIZE; i++) {
-            sprintf(buf, "%5u\r\n", (unsigned int)gADC0Buf[i]);
-            UART_putString(buf);
+        /* ---- 打印 ADC0 原始波形 ---- */
+        {
+            char buf[64];
+            for (int i = 0; i < ADC_BUF_SIZE; i++) {
+                sprintf(buf, "%5u\r\n", (unsigned int)gADC0Buf[i]);
+                UART_putString(buf);
+            }
         }
-        */
 
         /* =========================================================
          *  3. VMeas 双通道测幅 (各阶段都需要)
