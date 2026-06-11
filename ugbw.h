@@ -18,8 +18,9 @@
  *       bool done = UGBW_Process(&r1, msg, sizeof(msg));
  *       if (msg[0]) UART_putString(msg);
  *
- *       if (done) { /* 切换到下一阶段 */ }
- *
+ *       if (done) { // 切换到下一阶段
+ *           break;
+ *       }
  *       UGBW_prepNextPoint(UGBW_getCurrIdx());
  *   }
  * ================================================================
