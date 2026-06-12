@@ -85,9 +85,11 @@ volatile TestPhase_t gPhase = PHASE_SLEWRATE;
 #define PWR_VCCP    12.0f
 #define PWR_VCCN    12.0f
 
-/* 静态功耗滑动平均 */
-SlidingAvg_t gPwrAvg;
-uint32_t     gPwrSmoothed_uW = 0;   /* 平滑后总功耗, CCS 监视用 */
+/* 三项滑动平均 */
+SlidingAvg_t gSRAvg, gPwrAvg, gBWAvg;
+uint32_t gSR_smoothed = 0;   /* 平滑后 SR ×100     */
+uint32_t gPwrSmoothed = 0;   /* 平滑后总功耗 uW     */
+uint32_t gBW_smoothed = 0;   /* 平滑后带宽 Hz       */
 
 /* UGBW / SR 默认采样率 — 在各自 prepNextPoint 中覆写 */
 #define PWR_SAMPLE_LOAD  15UL    /* 静态功耗阶段用固定 2MHz */
@@ -136,7 +138,9 @@ int main(void)
 
     VMeasAvg_Init(&gAvgCh0, 3.3f, 12);
     VMeasAvg_Init(&gAvgCh1, 3.3f, 12);
+    SlidingAvg_Init(&gSRAvg);
     SlidingAvg_Init(&gPwrAvg);
+    SlidingAvg_Init(&gBWAvg);
 
     /* 上电: SR, DDS=450mV */
     gPhase = PHASE_SLEWRATE;
@@ -211,14 +215,14 @@ int main(void)
             gPwr_uW  = gPwr_uWp * 2UL;
 
             /* 8 次滑动平均平滑 */
-            gPwrSmoothed_uW = SlidingAvg_Update(&gPwrAvg, gPwr_uW);
+            gPwrSmoothed = SlidingAvg_Update(&gPwrAvg, gPwr_uW);
 
             char msg[96];
             sprintf(msg,
                 "## PWR: Icc=%luuA P=%luuW (x2=%luuW) avg=%luuW\r\n",
                 (unsigned long)gIccP_uA,
                 (unsigned long)gPwr_uWp, (unsigned long)gPwr_uW,
-                (unsigned long)gPwrSmoothed_uW);
+                (unsigned long)gPwrSmoothed);
             UART_putString(msg);
 
             phase_done = true;
@@ -257,6 +261,29 @@ int main(void)
                 SlewRate_Init();
                 UART_putString(">>> SWITCH: UGBW → SR\r\n");
             }
+
+            /* ---- 三项滑动平均：新阶段=刚完成旧阶段 ---- */
+            /* 注: 静态功耗已在前面 avg= 处更新, 此处不重复 */
+            if (gPhase == PHASE_STATIC_PWR) {
+                /* 刚完成 SR */
+                uint32_t sr = SlewRate_getLastMaxSR();
+                if (sr > 0) gSR_smoothed = SlidingAvg_Update(&gSRAvg, sr);
+            }
+            else if (gPhase == PHASE_SLEWRATE) {
+                /* 刚完成 UGBW */
+                uint32_t bw = UGBW_getLastFreq();
+                if (bw > 0) gBW_smoothed = SlidingAvg_Update(&gBWAvg, bw);
+            }
+
+            char line[96];
+            uint32_t srv = gSR_smoothed / 100UL;
+            uint32_t src = gSR_smoothed % 100UL;
+            uint32_t pwm = gPwrSmoothed / 1000UL;
+            sprintf(line,
+                "SR=%lu.%02luV/us P=%lumW BW=%luHz\r\n",
+                (unsigned long)srv, (unsigned long)src,
+                (unsigned long)pwm, (unsigned long)gBW_smoothed);
+            UART_putString(line);
         }
 
         /* =========================================================

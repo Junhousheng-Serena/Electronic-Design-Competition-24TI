@@ -116,6 +116,7 @@ uint32_t SlewRate_getLoad(void);
 
 /* 获取固定采样率 (Hz) — 2MHz */
 uint32_t SlewRate_getSampleRate(void);
+uint32_t SlewRate_getLastMaxSR(void);
 
 /*
  * SR 扫频状态机 — 处理当前频点, 扫完全表取最大 SR

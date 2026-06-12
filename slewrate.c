@@ -68,6 +68,7 @@ const uint32_t gSR_FreqTable[SR_N_POINTS] = {
 static int      gSRSweepIdx   = 0;
 static uint32_t gSRMax_x100   = 0;      /* 本轮扫到的最大 SR × 100 */
 static uint32_t gSRMaxFreq    = 0;      /* 最大 SR 对应的频率     */
+static uint32_t gSRLastMax    = 0;      /* 上轮最终 SR × 100     */
 
 /* ================================================================
  *  SR 扫频 API
@@ -111,6 +112,11 @@ uint32_t SlewRate_getLoad(void)
 uint32_t SlewRate_getSampleRate(void)
 {
     return SR_TIMER_CLK_HZ / (SR_LOAD + 1UL);
+}
+
+uint32_t SlewRate_getLastMaxSR(void)
+{
+    return gSRLastMax;
 }
 
 /*
@@ -164,6 +170,9 @@ bool SlewRate_Process(const uint16_t *bufCh0, int n,
                 (unsigned long)gSRMaxFreq,
                 SR_N_POINTS);
         }
+
+        /* 保存最终结果, 供外部滑动平均取用 */
+        gSRLastMax = gSRMax_x100;
 
         /* 重置, 准备下一轮 */
         gSRSweepIdx = 0;

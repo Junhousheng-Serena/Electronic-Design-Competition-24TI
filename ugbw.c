@@ -63,6 +63,7 @@ static float            gUGBW_VppRef    = 0.0f;
 static float            gUGBW_PrevGain  = 1.0f;
 static uint32_t         gUGBW_PrevFreq  = 0;
 static uint32_t         gUGBW_CurrLoad  = 0;
+static uint32_t         gUGBWLastFreq   = 0;    /* 上轮 -3dB 频率 */
 
 /* ================================================================
  *  定时器控制 (底层)
@@ -191,6 +192,11 @@ uint32_t UGBW_getLoad(void)
     return gUGBW_CurrLoad;
 }
 
+uint32_t UGBW_getLastFreq(void)
+{
+    return gUGBWLastFreq;
+}
+
 /*
  * UGBW_Process: -3dB 扫频状态机
  *
@@ -265,9 +271,10 @@ bool UGBW_Process(const VMeasResult_t *r1, char *msgOut, int msgLen)
                     (unsigned long)freq_cur, (double)gain_norm);
             }
 
-            /* 重新开始扫频 */
-            gUGBW_Phase = UGBW_PHASE_REF;
-            gUGBW_Idx   = 0;
+            /* 保存结果, 重新开始扫频 */
+            gUGBWLastFreq = (uint32_t)f_ugbw;
+            gUGBW_Phase   = UGBW_PHASE_REF;
+            gUGBW_Idx     = 0;
             found = true;
         } else {
             gUGBW_PrevGain = gain_norm;
@@ -280,8 +287,9 @@ bool UGBW_Process(const VMeasResult_t *r1, char *msgOut, int msgLen)
                     sprintf(msgOut + len,
                         ">>> -3dB NOT REACHED (>2MHz), restart <<<\r\n");
                 }
-                gUGBW_Phase = UGBW_PHASE_REF;
-                gUGBW_Idx   = 0;
+                gUGBWLastFreq = 0;
+                gUGBW_Phase   = UGBW_PHASE_REF;
+                gUGBW_Idx     = 0;
             }
         }
     }

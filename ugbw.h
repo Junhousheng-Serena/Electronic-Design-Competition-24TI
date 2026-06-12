@@ -65,6 +65,7 @@ uint32_t UGBW_getCurrFreq(void);
 
 /* 获取当前 LOAD 值 */
 uint32_t UGBW_getLoad(void);
+uint32_t UGBW_getLastFreq(void);
 
 /*
  * UGBW 扫频状态机 — 处理当前频点数据
