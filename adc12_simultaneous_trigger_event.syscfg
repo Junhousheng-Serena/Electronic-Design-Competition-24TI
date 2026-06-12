@@ -119,20 +119,24 @@ GPIO4.port                    = "PORTA";
 GPIO4.$name                   = "swtich0";
 GPIO4.associatedPins[0].$name = "PIN_15";
 
-GPIO5.$name                   = "switch1";
-GPIO5.port                    = "PORTB";
-GPIO5.associatedPins[0].$name = "PIN_3";
+GPIO5.$name                         = "switch1";
+GPIO5.port                          = "PORTB";
+GPIO5.associatedPins.create(2);
+GPIO5.associatedPins[0].$name       = "PIN_3";
+GPIO5.associatedPins[0].pin.$assign = "PB3";
+GPIO5.associatedPins[1].$name       = "PIN_2";
+GPIO5.associatedPins[1].pin.$assign = "PB2";
 
 SYSCTL.forceDefaultClkConfig = true;
 SYSCTL.clockTreeEn           = true;
 
 TIMER1.$name                       = "TIMER_0";
-TIMER1.event1PublisherChannel      = 1;
 TIMER1.event1ControllerInterruptEn = ["ZERO_EVENT"];
 TIMER1.event2PublisherChannel      = 2;
 TIMER1.event2ControllerInterruptEn = ["ZERO_EVENT"];
 TIMER1.timerMode                   = "PERIODIC";
 TIMER1.timerPeriod                 = "3469 ns";
+TIMER1.event1PublisherChannel      = 1;
 TIMER1.peripheral.$assign          = "TIMA0";
 
 UART1.$name                    = "UART_0";
@@ -167,6 +171,5 @@ GPIO3.associatedPins[3].pin.$suggestSolution   = "PB15";
 GPIO3.associatedPins[4].pin.$suggestSolution   = "PB17";
 GPIO3.associatedPins[5].pin.$suggestSolution   = "PB20";
 GPIO4.associatedPins[0].pin.$suggestSolution   = "PA15";
-GPIO5.associatedPins[0].pin.$suggestSolution   = "PB14";
 UART1.peripheral.$suggestSolution              = "UART0";
 UART1.peripheral.txPin.$suggestSolution        = "PA10";

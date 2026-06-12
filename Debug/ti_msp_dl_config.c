@@ -117,8 +117,6 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
 
     DL_GPIO_initDigitalOutput(swtich0_PIN_15_IOMUX);
 
-    DL_GPIO_initDigitalOutput(switch1_PIN_3_IOMUX);
-
     DL_GPIO_initDigitalOutput(AD9910A_PF0_IOMUX);
 
     DL_GPIO_initDigitalOutput(AD9910A_PF1_IOMUX);
@@ -139,6 +137,10 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
 
     DL_GPIO_initDigitalOutput(AD9910B_PF2_IOMUX);
 
+    DL_GPIO_initDigitalOutput(switch1_PIN_3_IOMUX);
+
+    DL_GPIO_initDigitalOutput(switch1_PIN_2_IOMUX);
+
     DL_GPIO_clearPins(GPIOA, swtich0_PIN_15_PIN |
 		AD9910A_PF0_PIN |
 		AD9910A_PF1_PIN |
@@ -151,20 +153,22 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
 		AD9910A_PF1_PIN |
 		AD9910A_DRC_PIN |
 		AD9910A_DRH_PIN);
-    DL_GPIO_clearPins(GPIOB, switch1_PIN_3_PIN |
-		AD9910B_SCK_PIN |
+    DL_GPIO_clearPins(GPIOB, AD9910B_SCK_PIN |
 		AD9910B_SDI_PIN |
 		AD9910B_CSN_PIN |
 		AD9910B_IUP_PIN |
 		AD9910B_MRT_PIN |
-		AD9910B_PF2_PIN);
-    DL_GPIO_enableOutput(GPIOB, switch1_PIN_3_PIN |
-		AD9910B_SCK_PIN |
+		AD9910B_PF2_PIN |
+		switch1_PIN_3_PIN |
+		switch1_PIN_2_PIN);
+    DL_GPIO_enableOutput(GPIOB, AD9910B_SCK_PIN |
 		AD9910B_SDI_PIN |
 		AD9910B_CSN_PIN |
 		AD9910B_IUP_PIN |
 		AD9910B_MRT_PIN |
-		AD9910B_PF2_PIN);
+		AD9910B_PF2_PIN |
+		switch1_PIN_3_PIN |
+		switch1_PIN_2_PIN);
 
 }
 

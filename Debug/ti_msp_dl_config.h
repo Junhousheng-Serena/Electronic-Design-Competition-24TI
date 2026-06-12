@@ -157,12 +157,6 @@ extern "C" {
 /* Defines for PIN_15: GPIOA.15 with pinCMx 37 on package pin 8 */
 #define swtich0_PIN_15_PIN                                      (DL_GPIO_PIN_15)
 #define swtich0_PIN_15_IOMUX                                     (IOMUX_PINCM37)
-/* Port definition for Pin Group switch1 */
-#define switch1_PORT                                                     (GPIOB)
-
-/* Defines for PIN_3: GPIOB.14 with pinCMx 31 on package pin 2 */
-#define switch1_PIN_3_PIN                                       (DL_GPIO_PIN_14)
-#define switch1_PIN_3_IOMUX                                      (IOMUX_PINCM31)
 /* Port definition for Pin Group AD9910A */
 #define AD9910A_PORT                                                     (GPIOA)
 
@@ -199,6 +193,15 @@ extern "C" {
 /* Defines for PF2: GPIOB.20 with pinCMx 48 on package pin 19 */
 #define AD9910B_PF2_PIN                                         (DL_GPIO_PIN_20)
 #define AD9910B_PF2_IOMUX                                        (IOMUX_PINCM48)
+/* Port definition for Pin Group switch1 */
+#define switch1_PORT                                                     (GPIOB)
+
+/* Defines for PIN_3: GPIOB.3 with pinCMx 16 on package pin 51 */
+#define switch1_PIN_3_PIN                                        (DL_GPIO_PIN_3)
+#define switch1_PIN_3_IOMUX                                      (IOMUX_PINCM16)
+/* Defines for PIN_2: GPIOB.2 with pinCMx 15 on package pin 50 */
+#define switch1_PIN_2_PIN                                        (DL_GPIO_PIN_2)
+#define switch1_PIN_2_IOMUX                                      (IOMUX_PINCM15)
 
 
 /* clang-format on */

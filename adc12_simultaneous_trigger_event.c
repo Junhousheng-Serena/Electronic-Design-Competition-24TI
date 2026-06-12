@@ -81,9 +81,13 @@ volatile TestPhase_t gPhase = PHASE_SLEWRATE;
 
 /* 静态功耗参数 */
 #define PWR_RSHUNT  30.0f
-#define PWR_GAIN    600.0f
+#define PWR_GAIN    25.0f
 #define PWR_VCCP    12.0f
 #define PWR_VCCN    12.0f
+
+/* 静态功耗滑动平均 */
+SlidingAvg_t gPwrAvg;
+uint32_t     gPwrSmoothed_uW = 0;   /* 平滑后总功耗, CCS 监视用 */
 
 /* UGBW / SR 默认采样率 — 在各自 prepNextPoint 中覆写 */
 #define PWR_SAMPLE_LOAD  15UL    /* 静态功耗阶段用固定 2MHz */
@@ -132,6 +136,7 @@ int main(void)
 
     VMeasAvg_Init(&gAvgCh0, 3.3f, 12);
     VMeasAvg_Init(&gAvgCh1, 3.3f, 12);
+    SlidingAvg_Init(&gPwrAvg);
 
     /* 上电: SR, DDS=450mV */
     gPhase = PHASE_SLEWRATE;
@@ -200,20 +205,20 @@ int main(void)
             if (msg[0] != '\0') UART_putString(msg);
         }
         else if (gPhase == PHASE_STATIC_PWR) {
-            /* ---- 静态功耗: ADC0+ADC1 vdc 直读 ---- */
+            /* ---- 静态功耗: ADC0 单端测一路 ICC, 总功耗 ×2 ---- */
             gIccP_uA = StaticPwr_LSBtoIcc(r0.vdc, PWR_RSHUNT, PWR_GAIN, 3.3f, 12);
-            gIccN_uA = StaticPwr_LSBtoIcc(r1.vdc, PWR_RSHUNT, PWR_GAIN, 3.3f, 12);
             gPwr_uWp = StaticPwr_computePower(gIccP_uA, PWR_VCCP);
-            gPwr_uWn = StaticPwr_computePower(gIccN_uA, PWR_VCCN);
-            gPwr_uW  = gPwr_uWp + gPwr_uWn;
+            gPwr_uW  = gPwr_uWp * 2UL;
 
-            char msg[128];
+            /* 8 次滑动平均平滑 */
+            gPwrSmoothed_uW = SlidingAvg_Update(&gPwrAvg, gPwr_uW);
+
+            char msg[96];
             sprintf(msg,
-                "## PWR: Icc+=%luuA Icc-=%luuA "
-                "P+=%luuW P-=%luuW Ptot=%luuW\r\n",
-                (unsigned long)gIccP_uA, (unsigned long)gIccN_uA,
-                (unsigned long)gPwr_uWp, (unsigned long)gPwr_uWn,
-                (unsigned long)gPwr_uW);
+                "## PWR: Icc=%luuA P=%luuW (x2=%luuW) avg=%luuW\r\n",
+                (unsigned long)gIccP_uA,
+                (unsigned long)gPwr_uWp, (unsigned long)gPwr_uW,
+                (unsigned long)gPwrSmoothed_uW);
             UART_putString(msg);
 
             phase_done = true;

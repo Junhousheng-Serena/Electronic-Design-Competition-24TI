@@ -34,3 +34,28 @@ uint32_t StaticPwr_computePower(uint32_t icc_uA, float vSupply)
     /* P_μW = V_supply × ICC_μA */
     return (uint32_t)(vSupply * (float)icc_uA);
 }
+
+/* ================================================================
+ *  通用滑动平均 (最近 SLAVG_WINDOW=8 次均值)
+ * ================================================================ */
+
+void SlidingAvg_Init(SlidingAvg_t *sa)
+{
+    sa->count = 0;
+    sa->idx   = 0;
+}
+
+uint32_t SlidingAvg_Update(SlidingAvg_t *sa, uint32_t value)
+{
+    sa->history[sa->idx] = value;
+    sa->idx = (sa->idx + 1) % SLAVG_WINDOW;
+    if (sa->count < SLAVG_WINDOW) {
+        sa->count++;
+    }
+
+    uint32_t sum = 0;
+    for (uint8_t i = 0; i < sa->count; i++) {
+        sum += sa->history[i];
+    }
+    return sum / sa->count;
+}
