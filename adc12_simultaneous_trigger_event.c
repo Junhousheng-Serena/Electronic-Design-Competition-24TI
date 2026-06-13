@@ -386,6 +386,7 @@ int main(void)
                 Relay_toggle();
                 gPhase = PHASE_UGBW;
                 Write_Amplitude(50);
+                AD9910_Delay_ms(5);   /* 等继电器稳定 + DDS 幅度建立 */
                 UGBW_ScanInit();
             }
             else {  /* PHASE_UGBW */
@@ -393,6 +394,7 @@ int main(void)
                 Relay_toggle();
                 gPhase = PHASE_SLEWRATE;
                 Write_Amplitude(450);
+                AD9910_Delay_ms(5);   /* 等继电器稳定 + DDS 幅度建立 */
                 SlewRate_Init();
             }
 
