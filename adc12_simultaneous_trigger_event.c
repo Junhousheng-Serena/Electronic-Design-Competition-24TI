@@ -23,6 +23,7 @@
 #include "AD9910.h"
 #include "static_pwr.h"
 #include "ugbw.h"
+#include "tjcscreen.h"
 
 
 #define ADC_BUF_SIZE 1024
@@ -127,6 +128,7 @@ int main(void)
 {
     SYSCFG_DL_init();
     Init_ad9910();
+    TJC_Init();
 
     DL_DMA_setSrcAddr(DMA, DMA_CH0_CHAN_ID,
         (uint32_t)DL_ADC12_getMemResultAddress(ADC12_0_INST, ADC12_0_ADCMEM_0));
@@ -215,6 +217,10 @@ int main(void)
                     (double)sr_res.sr_final_x100 / 100.0,
                     (unsigned long)sr_res.sr_max_freq);
                 UART_putString(msg);
+
+                /* t6(id=7): 压摆率 */
+                TJC_SendCmd("t6.txt=\"SR=%.2f V/us\"",
+                    (double)sr_res.sr_final_x100 / 100.0);
             }
         }
         else if (gPhase == PHASE_STATIC_PWR) {
@@ -234,6 +240,10 @@ int main(void)
                 (unsigned long)gPwrSmoothed);
             UART_putString(msg);
 
+            /* t8(id=9): 静态功耗 */
+            TJC_SendCmd("t8.txt=\"P=%lu mW\"",
+                (unsigned long)(gPwrSmoothed / 1000));
+
             phase_done = true;
         }
         else {  /* PHASE_UGBW */
@@ -252,6 +262,10 @@ int main(void)
                     (unsigned long)ugbw_res.freq_lo, (double)ugbw_res.gain_lo,
                     (unsigned long)ugbw_res.freq_hi, (double)ugbw_res.gain_hi);
                 UART_putString(msg);
+
+                /* t4(id=5): 单位增益带宽积 */
+                TJC_SendCmd("t4.txt=\"BW=%.1f kHz\"",
+                    (double)ugbw_res.f_3db / 1000.0);
             } else if (ugbw_res.not_reached) {
                 UART_putString(">>> -3dB NOT REACHED, restart <<<\r\n");
             }

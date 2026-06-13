@@ -145,7 +145,8 @@ UART1.enableFIFO               = true;
 UART1.rxFifoThreshold          = "DL_UART_RX_FIFO_LEVEL_ONE_ENTRY";
 UART1.enableDMARX              = false;
 UART1.enableDMATX              = false;
-UART1.peripheral.rxPin.$assign = "PA11";
+UART1.peripheral.rxPin.$assign = "PA9";
+UART1.peripheral.txPin.$assign = "PA8";
 UART1.txPinConfig.$name        = "ti_driverlib_gpio_GPIOPinGeneric2";
 UART1.rxPinConfig.$name        = "ti_driverlib_gpio_GPIOPinGeneric3";
 
@@ -171,5 +172,4 @@ GPIO3.associatedPins[3].pin.$suggestSolution   = "PB15";
 GPIO3.associatedPins[4].pin.$suggestSolution   = "PB17";
 GPIO3.associatedPins[5].pin.$suggestSolution   = "PB20";
 GPIO4.associatedPins[0].pin.$suggestSolution   = "PA15";
-UART1.peripheral.$suggestSolution              = "UART0";
-UART1.peripheral.txPin.$suggestSolution        = "PA10";
+UART1.peripheral.$suggestSolution              = "UART1";
