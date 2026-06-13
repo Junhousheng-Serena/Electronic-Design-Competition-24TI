@@ -94,6 +94,17 @@ uint32_t gBW_smoothed = 0;   /* 平滑后带宽 Hz       */
 /* UGBW / SR 默认采样率 — 在各自 prepNextPoint 中覆写 */
 #define PWR_SAMPLE_LOAD  15UL    /* 静态功耗阶段用固定 2MHz */
 
+/* ---- 串口屏接收命令 ---- */
+#define RX_BUF_MAX 32
+static volatile char    gRxBuf[RX_BUF_MAX];
+static volatile uint8_t gRxLen      = 0;
+static volatile uint8_t gCmdMeasure = 0;   /* 收到 'G' */
+static volatile uint8_t gCmdFrame   = 0;   /* 收到 0xFF, 一帧就绪 */
+
+/* ---- 手动信号源 ---- */
+static uint32_t gManualAmp_mV  = 50;     /* 上电默认 50mV  */
+static uint32_t gManualFreq_Hz = 1000;   /* 上电默认 1kHz  */
+
 /* ================================================================
  *  UART / 串口屏
  * ================================================================ */
@@ -116,6 +127,60 @@ static void Screen_send(const char *s)
     UART_putByte(0xFF);
     UART_putByte(0xFF);
     UART_putByte(0xFF);
+}
+
+/* 应用手动信号源到 AD9910 */
+static void applyManualSource(void)
+{
+    if (gManualFreq_Hz > 0) {
+        Freq_convert((float)gManualFreq_Hz);
+    }
+    Write_Amplitude(gManualAmp_mV);
+}
+
+/* 解析一帧 (0xFF 结束): 纯数字→幅度 mV; 带 Hz/kHz/MHz→频率 */
+static void parseFrame(void)
+{
+    char buf[RX_BUF_MAX];
+    uint8_t n = gRxLen;
+    for (uint8_t i = 0; i < n; i++) buf[i] = gRxBuf[i];
+    buf[n] = '\0';
+    gRxLen = 0;
+
+    /* 前导数值 (支持小数) */
+    float val = 0.0f;
+    int i = 0;
+    bool hasDigit = false;
+    while (buf[i] >= '0' && buf[i] <= '9') {
+        val = val * 10.0f + (float)(buf[i] - '0');
+        i++; hasDigit = true;
+    }
+    if (buf[i] == '.') {
+        i++;
+        float f = 0.1f;
+        while (buf[i] >= '0' && buf[i] <= '9') {
+            val += (float)(buf[i] - '0') * f;
+            f *= 0.1f; i++; hasDigit = true;
+        }
+    }
+    if (!hasDigit) return;
+
+    char unit = buf[i];
+    if (unit == '\0') {
+        /* 纯数字 → 幅度 mV */
+        uint32_t amp = (uint32_t)(val + 0.5f);
+        if (amp > 650) amp = 650;
+        gManualAmp_mV = amp;
+    } else {
+        /* 带单位 → 频率 (首字母判单位) */
+        float hz;
+        if (unit == 'M' || unit == 'm')      hz = val * 1000000.0f;  /* MHz */
+        else if (unit == 'k' || unit == 'K') hz = val * 1000.0f;     /* kHz */
+        else                                 hz = val;               /* Hz  */
+        gManualFreq_Hz = (uint32_t)(hz + 0.5f);
+    }
+
+    applyManualSource();
 }
 
 /* ================================================================
@@ -150,13 +215,30 @@ int main(void)
     NVIC_EnableIRQ(ADC12_0_INST_INT_IRQN);
     NVIC_EnableIRQ(ADC12_1_INST_INT_IRQN);
 
+    /* 串口屏接收中断 */
+    DL_UART_Main_enableInterrupt(UART_0_INST, DL_UART_MAIN_INTERRUPT_RX);
+    NVIC_EnableIRQ(UART_0_INST_INT_IRQN);
+
     VMeasAvg_Init(&gAvgCh0, 3.3f, 12);
     VMeasAvg_Init(&gAvgCh1, 3.3f, 12);
     SlidingAvg_Init(&gSRAvg);
     SlidingAvg_Init(&gPwrAvg);
     SlidingAvg_Init(&gBWAvg);
 
-    /* 上电: SR, DDS=450mV */
+    /* 上电默认信号源: 1kHz / 50mV */
+    applyManualSource();
+
+    /* 等待串口屏 'G' 命令 */
+    while (!gCmdMeasure) {
+        if (gCmdFrame) {
+            gCmdFrame = 0;
+            parseFrame();
+        }
+        __WFE();
+    }
+    gCmdMeasure = 0;
+
+    /* 收到 'G', 开始持续循环测量: SR, DDS=450mV */
     gPhase = PHASE_SLEWRATE;
     Write_Amplitude(450);
     SlewRate_Init();
@@ -393,5 +475,24 @@ void ADC12_1_INST_IRQHandler(void)
             break;
         default:
             break;
+    }
+}
+
+void UART_0_INST_IRQHandler(void)
+{
+    if (DL_UART_Main_getPendingInterrupt(UART_0_INST) == DL_UART_MAIN_IIDX_RX) {
+        while (!DL_UART_isRXFIFOEmpty(UART_0_INST)) {
+            uint8_t b = DL_UART_Main_receiveData(UART_0_INST);
+            if (b == 'G' || b == 'g') {
+                gCmdMeasure = 1;
+                gRxLen = 0;
+            } else if (b == 0xFF) {
+                if (gRxLen > 0) gCmdFrame = 1;
+            } else {
+                if (gRxLen < RX_BUF_MAX - 1) {
+                    gRxBuf[gRxLen++] = (char)b;
+                }
+            }
+        }
     }
 }
