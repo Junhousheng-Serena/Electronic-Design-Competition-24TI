@@ -215,8 +215,7 @@ int main(void)
     NVIC_EnableIRQ(ADC12_0_INST_INT_IRQN);
     NVIC_EnableIRQ(ADC12_1_INST_INT_IRQN);
 
-    /* 串口屏接收中断 */
-    DL_UART_Main_enableInterrupt(UART_0_INST, DL_UART_MAIN_INTERRUPT_RX);
+    /* 串口屏接收中断 (模块中断已在 SYSCFG init 中启用, 此处仅开 NVIC) */
     NVIC_EnableIRQ(UART_0_INST_INT_IRQN);
 
     VMeasAvg_Init(&gAvgCh0, 3.3f, 12);
@@ -228,25 +227,35 @@ int main(void)
     /* 上电默认信号源: 1kHz / 50mV */
     applyManualSource();
 
-    /* 等待串口屏 'G' 命令 */
-    while (!gCmdMeasure) {
+    for (;;) {
+        /* ---- 处理串口屏幅度/频率设定命令 ---- */
         if (gCmdFrame) {
             gCmdFrame = 0;
             parseFrame();
         }
-        __WFE();
-    }
-    gCmdMeasure = 0;
 
-    /* 收到 'G', 开始持续循环测量: SR, DDS=450mV */
-    gPhase = PHASE_SLEWRATE;
-    Write_Amplitude(450);
-    SlewRate_Init();
-    SlewRate_prepNextPoint(0);
-    prepDMA();
-    DL_TimerA_startCounter(TIMER_0_INST);
+        /* ---- 等待串口屏 'G' 触发一次测量 ---- */
+        if (gCmdMeasure) {
+            gCmdMeasure = 0;
 
-    while (1) {
+            /* 重置滑动平均, 从 SR 阶段起步 */
+            SlidingAvg_Init(&gSRAvg);
+            SlidingAvg_Init(&gPwrAvg);
+            SlidingAvg_Init(&gBWAvg);
+            gSR_smoothed = 0;
+            gPwrSmoothed = 0;
+            gBW_smoothed = 0;
+
+            gPhase = PHASE_SLEWRATE;
+            Write_Amplitude(450);
+            SlewRate_Init();
+            SlewRate_prepNextPoint(0);
+            prepDMA();
+            DL_TimerA_startCounter(TIMER_0_INST);
+
+            /* ---- 一次完整测量周期: SR → 功耗 → UGBW ---- */
+            bool cycle_done = false;
+            while (!cycle_done) {
         /* =========================================================
          *  1. 等待 DMA 完成
          * ========================================================= */
@@ -424,6 +433,8 @@ int main(void)
                 /* 刚完成 UGBW */
                 uint32_t bw = UGBW_getLastFreq();
                 if (bw > 0) gBW_smoothed = SlidingAvg_Update(&gBWAvg, bw);
+                /* UGBW 完成即一个完整测量周期结束 */
+                cycle_done = true;
             }
 
             char line[96];
@@ -450,6 +461,13 @@ int main(void)
 
         prepDMA();
         DL_TimerA_startCounter(TIMER_0_INST);
+        }
+
+        /* ---- 测量完成: 弹起按钮, 恢复手动信号源 ---- */
+        Screen_send("bt0.val=0");
+        applyManualSource();
+        }
+        __WFE();
     }
 }
 
