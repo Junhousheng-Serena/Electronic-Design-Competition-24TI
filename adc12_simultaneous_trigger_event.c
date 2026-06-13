@@ -314,13 +314,6 @@ int main(void)
 
             /* 只输出最终结果 */
             if (sr_res.is_final) {
-                char msg[80];
-                sprintf(msg,
-                    ">>> SR=%.2fV/us @ f=%luHz <<<\r\n",
-                    (double)sr_res.sr_final_x100 / 100.0,
-                    (unsigned long)sr_res.sr_max_freq);
-                UART_putString(msg);
-
                 /* t6(id=7): 压摆率 V/μs, 2位小数 */
                 {
                     char cmd[48], val[16];
@@ -342,14 +335,6 @@ int main(void)
             /* 8 次滑动平均平滑 */
             gPwrSmoothed = SlidingAvg_Update(&gPwrAvg, gPwr_uW);
 
-            char msg[96];
-            sprintf(msg,
-                "## PWR: Icc=%luuA P=%luuW (x2=%luuW) avg=%luuW\r\n",
-                (unsigned long)gIccP_uA,
-                (unsigned long)gPwr_uWp, (unsigned long)gPwr_uW,
-                (unsigned long)gPwrSmoothed);
-            UART_putString(msg);
-
             /* t8(id=9): 静态功耗 mW, 1位小数 */
             {
                 char cmd[48], val[16];
@@ -369,16 +354,8 @@ int main(void)
 
             /* 只输出最终结果 */
             if (ugbw_res.error) {
-                UART_putString("## UGBW_ERR: no signal at ref freq!\r\n");
+                /* UART_putString("## UGBW_ERR: no signal at ref freq!\r\n"); */
             } else if (ugbw_res.found) {
-                char msg[120];
-                sprintf(msg,
-                    ">>> -3dB @ %.0f Hz | lo=%luHz(g=%.3f) hi=%luHz(g=%.3f) <<<\r\n",
-                    (double)ugbw_res.f_3db,
-                    (unsigned long)ugbw_res.freq_lo, (double)ugbw_res.gain_lo,
-                    (unsigned long)ugbw_res.freq_hi, (double)ugbw_res.gain_hi);
-                UART_putString(msg);
-
                 /* t4(id=5): 带宽 MHz, 2位小数 */
                 {
                     char cmd[48], val[16];
@@ -390,7 +367,7 @@ int main(void)
                     Screen_send(cmd);
                 }
             } else if (ugbw_res.not_reached) {
-                UART_putString(">>> -3dB NOT REACHED, restart <<<\r\n");
+                /* UART_putString(">>> -3dB NOT REACHED, restart <<<\r\n"); */
             }
         }
 
@@ -403,7 +380,6 @@ int main(void)
                 gPhase = PHASE_STATIC_PWR;
                 Write_Amplitude(0);
                 DL_TimerA_setLoadValue(TIMER_0_INST, PWR_SAMPLE_LOAD);
-                UART_putString(">>> SWITCH: SR → PWR\r\n");
             }
             else if (gPhase == PHASE_STATIC_PWR) {
                 /* 静态功耗 → UGBW: 切继电器, DDS=50mV */
@@ -411,7 +387,6 @@ int main(void)
                 gPhase = PHASE_UGBW;
                 Write_Amplitude(50);
                 UGBW_ScanInit();
-                UART_putString(">>> SWITCH: PWR → UGBW\r\n");
             }
             else {  /* PHASE_UGBW */
                 /* UGBW → SR: 切继电器, DDS=450mV */
@@ -419,7 +394,6 @@ int main(void)
                 gPhase = PHASE_SLEWRATE;
                 Write_Amplitude(450);
                 SlewRate_Init();
-                UART_putString(">>> SWITCH: UGBW → SR\r\n");
             }
 
             /* ---- 三项滑动平均：新阶段=刚完成旧阶段 ---- */
@@ -437,16 +411,6 @@ int main(void)
                 cycle_done = true;
             }
 
-            char line[96];
-            uint32_t sr_comp = gSR_smoothed * 27UL / 10UL;  /* ×2.7 补偿 */
-            uint32_t srv = sr_comp / 100UL;
-            uint32_t src = sr_comp % 100UL;
-            uint32_t pwm = gPwrSmoothed / 1000UL;
-            sprintf(line,
-                "SR=%lu.%02luV/us P=%lumW BW=%luHz\r\n",
-                (unsigned long)srv, (unsigned long)src,
-                (unsigned long)pwm, (unsigned long)gBW_smoothed);
-            UART_putString(line);
         }
 
         /* =========================================================
