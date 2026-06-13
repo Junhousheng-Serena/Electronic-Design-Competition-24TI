@@ -23,7 +23,6 @@
 #include "AD9910.h"
 #include "static_pwr.h"
 #include "ugbw.h"
-#include "tjcscreen.h"
 
 
 #define ADC_BUF_SIZE 1024
@@ -96,13 +95,27 @@ uint32_t gBW_smoothed = 0;   /* 平滑后带宽 Hz       */
 #define PWR_SAMPLE_LOAD  15UL    /* 静态功耗阶段用固定 2MHz */
 
 /* ================================================================
- *  UART
+ *  UART / 串口屏
  * ================================================================ */
+static void UART_putByte(uint8_t b)
+{
+    DL_UART_Main_transmitDataBlocking(UART_0_INST, b);
+}
+
 static void UART_putString(const char *str)
 {
     while (*str) {
-        DL_UART_Main_transmitDataBlocking(UART_0_INST, (uint8_t)(*str++));
+        UART_putByte((uint8_t)(*str++));
     }
+}
+
+/* 发送一条 TJC 指令 (自动补 0xFF 0xFF 0xFF 结尾) */
+static void Screen_send(const char *s)
+{
+    UART_putString(s);
+    UART_putByte(0xFF);
+    UART_putByte(0xFF);
+    UART_putByte(0xFF);
 }
 
 /* ================================================================
@@ -128,7 +141,6 @@ int main(void)
 {
     SYSCFG_DL_init();
     Init_ad9910();
-    TJC_Init();
 
     DL_DMA_setSrcAddr(DMA, DMA_CH0_CHAN_ID,
         (uint32_t)DL_ADC12_getMemResultAddress(ADC12_0_INST, ADC12_0_ADCMEM_0));
@@ -218,9 +230,16 @@ int main(void)
                     (unsigned long)sr_res.sr_max_freq);
                 UART_putString(msg);
 
-                /* t6(id=7): 压摆率 */
-                TJC_SendCmd("t6.txt=\"SR=%.2f V/us\"",
-                    (double)sr_res.sr_final_x100 / 100.0);
+                /* t6(id=7): 压摆率 V/μs, 2位小数 */
+                {
+                    char cmd[48], val[16];
+                    uint32_t sr_comp = sr_res.sr_final_x100 * 27UL / 10UL;
+                    uint32_t sr_i = sr_comp / 100UL;
+                    uint32_t sr_f = sr_comp % 100UL;
+                    sprintf(val, "%lu.%02lu", (unsigned long)sr_i, (unsigned long)sr_f);
+                    sprintf(cmd, "t6.txt=\"%s\"", val);
+                    Screen_send(cmd);
+                }
             }
         }
         else if (gPhase == PHASE_STATIC_PWR) {
@@ -240,9 +259,15 @@ int main(void)
                 (unsigned long)gPwrSmoothed);
             UART_putString(msg);
 
-            /* t8(id=9): 静态功耗 */
-            TJC_SendCmd("t8.txt=\"P=%lu mW\"",
-                (unsigned long)(gPwrSmoothed / 1000));
+            /* t8(id=9): 静态功耗 mW, 1位小数 */
+            {
+                char cmd[48], val[16];
+                uint32_t p_i = gPwrSmoothed / 1000UL;
+                uint32_t p_f = (gPwrSmoothed % 1000UL) / 100UL;
+                sprintf(val, "%lu.%01lu", (unsigned long)p_i, (unsigned long)p_f);
+                sprintf(cmd, "t8.txt=\"%s\"", val);
+                Screen_send(cmd);
+            }
 
             phase_done = true;
         }
@@ -263,9 +288,16 @@ int main(void)
                     (unsigned long)ugbw_res.freq_hi, (double)ugbw_res.gain_hi);
                 UART_putString(msg);
 
-                /* t4(id=5): 单位增益带宽积 */
-                TJC_SendCmd("t4.txt=\"BW=%.1f kHz\"",
-                    (double)ugbw_res.f_3db / 1000.0);
+                /* t4(id=5): 带宽 MHz, 2位小数 */
+                {
+                    char cmd[48], val[16];
+                    uint32_t bw_freq = (uint32_t)ugbw_res.f_3db;
+                    uint32_t bw_i = bw_freq / 1000000UL;
+                    uint32_t bw_f = (bw_freq % 1000000UL) / 10000UL;
+                    sprintf(val, "%lu.%02lu", (unsigned long)bw_i, (unsigned long)bw_f);
+                    sprintf(cmd, "t4.txt=\"%s\"", val);
+                    Screen_send(cmd);
+                }
             } else if (ugbw_res.not_reached) {
                 UART_putString(">>> -3dB NOT REACHED, restart <<<\r\n");
             }

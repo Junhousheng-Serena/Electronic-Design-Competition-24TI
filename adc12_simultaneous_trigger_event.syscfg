@@ -140,11 +140,11 @@ TIMER1.event1PublisherChannel      = 1;
 TIMER1.peripheral.$assign          = "TIMA0";
 
 UART1.$name                    = "UART_0";
-UART1.targetBaudRate           = 115200;
 UART1.enableFIFO               = true;
 UART1.rxFifoThreshold          = "DL_UART_RX_FIFO_LEVEL_ONE_ENTRY";
 UART1.enableDMARX              = false;
 UART1.enableDMATX              = false;
+UART1.enabledInterrupts        = ["RX"];
 UART1.peripheral.rxPin.$assign = "PA9";
 UART1.peripheral.txPin.$assign = "PA8";
 UART1.txPinConfig.$name        = "ti_driverlib_gpio_GPIOPinGeneric2";
