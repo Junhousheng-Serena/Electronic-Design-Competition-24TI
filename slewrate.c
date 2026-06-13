@@ -34,8 +34,6 @@
 #include "slewrate.h"
 #include "AD9910.h"
 #include "ti_msp_dl_config.h"
-#include <stdio.h>
-#include <string.h>
 
 #define SR_TIMER_CLK_HZ  32000000UL
 #define SR_LOAD           15UL         /* fs = 32MHz/16 = 2MHz */
@@ -120,7 +118,7 @@ uint32_t SlewRate_getLastMaxSR(void)
 }
 
 /*
- * SlewRate_Process: 单通道 SR 扫频
+ * SlewRate_Process: 单通道 SR 扫频（纯计算，不产出文本）
  *
  * 每个频点测过零点斜率 → 换算 SR → 更新 max
  * 扫完全表后报告最终结果并自重置
@@ -129,12 +127,8 @@ bool SlewRate_Process(const uint16_t *bufCh0, int n,
                       const VMeasResult_t *r0,
                       uint32_t sampleRate,
                       volatile uint32_t *gSR0,
-                      char *msgOut, int msgLen)
+                      SlewRateResult_t *result)
 {
-    bool round_done = false;
-
-    if (msgOut && msgLen > 0) msgOut[0] = '\0';
-
     uint32_t freq_cur = gSR_FreqTable[gSRSweepIdx];
 
     /* ---- 过零点斜率 → SR ---- */
@@ -147,41 +141,42 @@ bool SlewRate_Process(const uint16_t *bufCh0, int n,
         gSRMaxFreq  = freq_cur;
     }
 
-    /* ---- 当前点信息 ---- */
-    if (msgOut) {
-        sprintf(msgOut,
-            "SR#%2d f=%6luHz slp=%5lu_x1000 SR0=%lu_x100 "
-            "max=%lu_x100 @%luHz\r\n",
-            gSRSweepIdx, (unsigned long)freq_cur,
-            (unsigned long)slope0, (unsigned long)*gSR0,
-            (unsigned long)gSRMax_x100, (unsigned long)gSRMaxFreq);
+    /* ---- 填充结果 ---- */
+    if (result) {
+        result->round_done   = false;
+        result->is_final     = false;
+        result->sweep_idx    = gSRSweepIdx;
+        result->total_points = SR_N_POINTS;
+        result->freq_hz      = freq_cur;
+        result->slope_x1000  = slope0;
+        result->sr_x100      = *gSR0;
+        result->sr_max_x100  = gSRMax_x100;
+        result->sr_max_freq  = gSRMaxFreq;
+        result->sr_final_x100 = 0;
     }
 
     /* ---- 推进到下一点 ---- */
     gSRSweepIdx++;
 
     if (gSRSweepIdx >= SR_N_POINTS) {
-        /* 一轮扫完, 输出最终结果 */
-        if (msgOut) {
-            int len = strlen(msgOut);
-            sprintf(msgOut + len,
-                ">>> SR=%.2fV/us @ f=%luHz (max over %d points) <<<\r\n",
-                (double)gSRMax_x100 / 100.0,
-                (unsigned long)gSRMaxFreq,
-                SR_N_POINTS);
-        }
-
         /* 保存最终结果, 供外部滑动平均取用 */
         gSRLastMax = gSRMax_x100;
 
+        if (result) {
+            result->round_done    = true;
+            result->is_final      = true;
+            result->sr_final_x100 = gSRMax_x100;
+        }
+
         /* 重置, 准备下一轮 */
-        gSRSweepIdx = 0;
-        gSRMax_x100 = 0;
-        gSRMaxFreq  = 0;
-        round_done  = true;
+        gSRSweepIdx  = 0;
+        gSRMax_x100  = 0;
+        gSRMaxFreq   = 0;
+
+        return true;
     }
 
-    return round_done;
+    return false;
 }
 
 /* ================================================================

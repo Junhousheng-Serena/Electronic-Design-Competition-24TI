@@ -201,12 +201,31 @@ int main(void)
 
         if (gPhase == PHASE_SLEWRATE) {
             /* ---- SR: ADC1, 过零点斜率, 扫全表取 max ---- */
-            char msg[160];
+            SlewRateResult_t sr_res;
             phase_done = SlewRate_Process(gADC1Buf, ADC_BUF_SIZE,
                                           &r1, gSampleRate,
                                           &gSR1_x100,
-                                          msg, sizeof(msg));
-            if (msg[0] != '\0') UART_putString(msg);
+                                          &sr_res);
+
+            /* 格式化调试输出 */
+            char msg[160];
+            if (sr_res.is_final) {
+                sprintf(msg,
+                    ">>> SR=%.2fV/us @ f=%luHz (max over %d points) <<<\r\n",
+                    (double)sr_res.sr_final_x100 / 100.0,
+                    (unsigned long)sr_res.sr_max_freq,
+                    sr_res.total_points);
+            } else {
+                sprintf(msg,
+                    "SR#%2d f=%6luHz slp=%5lu_x1000 SR0=%lu_x100 "
+                    "max=%lu_x100 @%luHz\r\n",
+                    sr_res.sweep_idx, (unsigned long)sr_res.freq_hz,
+                    (unsigned long)sr_res.slope_x1000,
+                    (unsigned long)sr_res.sr_x100,
+                    (unsigned long)sr_res.sr_max_x100,
+                    (unsigned long)sr_res.sr_max_freq);
+            }
+            UART_putString(msg);
         }
         else if (gPhase == PHASE_STATIC_PWR) {
             /* ---- 静态功耗: ADC0 单端测一路 ICC, 总功耗 ×2 ---- */
@@ -229,9 +248,47 @@ int main(void)
         }
         else {  /* PHASE_UGBW */
             /* ---- UGBW: ADC1, Vpp 衰减 → -3dB ---- */
+            UGBWResult_t ugbw_res;
+            phase_done = UGBW_Process(&r1, &ugbw_res);
+
+            /* 格式化调试输出 */
             char msg[160];
-            phase_done = UGBW_Process(&r1, msg, sizeof(msg));
-            if (msg[0] != '\0') UART_putString(msg);
+            if (ugbw_res.error) {
+                sprintf(msg, "## UGBW_ERR: no signal at ref freq!\r\n");
+            } else if (ugbw_res.is_ref) {
+                sprintf(msg,
+                    "## UGBW_REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz alias=%.1fkHz\r\n",
+                    (unsigned long)ugbw_res.freq_hz, (double)ugbw_res.vpp_ref,
+                    (double)ugbw_res.fs_khz, (double)ugbw_res.fa_khz);
+            } else if (ugbw_res.found) {
+                /* 当前点 + -3dB 汇总 */
+                sprintf(msg,
+                    "UGBW#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n"
+                    ">>> -3dB @ %.0f Hz | lo=%luHz(g=%.3f) hi=%luHz(g=%.3f) <<<\r\n",
+                    ugbw_res.sweep_idx, (unsigned long)ugbw_res.freq_hz,
+                    (unsigned int)ugbw_res.vpp_lsb, (double)ugbw_res.gain_norm,
+                    (double)ugbw_res.fs_khz, (double)ugbw_res.fa_khz,
+                    (unsigned long)ugbw_res.load,
+                    (double)ugbw_res.f_3db,
+                    (unsigned long)ugbw_res.freq_lo, (double)ugbw_res.gain_lo,
+                    (unsigned long)ugbw_res.freq_hi, (double)ugbw_res.gain_hi);
+            } else if (ugbw_res.not_reached) {
+                sprintf(msg,
+                    "UGBW#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n"
+                    ">>> -3dB NOT REACHED (>2MHz), restart <<<\r\n",
+                    ugbw_res.sweep_idx, (unsigned long)ugbw_res.freq_hz,
+                    (unsigned int)ugbw_res.vpp_lsb, (double)ugbw_res.gain_norm,
+                    (double)ugbw_res.fs_khz, (double)ugbw_res.fa_khz,
+                    (unsigned long)ugbw_res.load);
+            } else {
+                sprintf(msg,
+                    "UGBW#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
+                    ugbw_res.sweep_idx, (unsigned long)ugbw_res.freq_hz,
+                    (unsigned int)ugbw_res.vpp_lsb, (double)ugbw_res.gain_norm,
+                    (double)ugbw_res.fs_khz, (double)ugbw_res.fa_khz,
+                    (unsigned long)ugbw_res.load);
+            }
+            UART_putString(msg);
         }
 
         /* =========================================================
@@ -276,8 +333,9 @@ int main(void)
             }
 
             char line[96];
-            uint32_t srv = gSR_smoothed / 100UL;
-            uint32_t src = gSR_smoothed % 100UL;
+            uint32_t sr_comp = gSR_smoothed * 27UL / 10UL;  /* ×2.7 补偿 */
+            uint32_t srv = sr_comp / 100UL;
+            uint32_t src = sr_comp % 100UL;
             uint32_t pwm = gPwrSmoothed / 1000UL;
             sprintf(line,
                 "SR=%lu.%02luV/us P=%lumW BW=%luHz\r\n",

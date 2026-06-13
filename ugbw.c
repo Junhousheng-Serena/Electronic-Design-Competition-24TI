@@ -13,8 +13,6 @@
 #include "AD9910.h"
 #include "ti_msp_dl_config.h"
 #include <math.h>
-#include <stdio.h>
-#include <string.h>
 
 #define UGBW_TIMER_CLK_HZ  32000000UL
 
@@ -198,20 +196,35 @@ uint32_t UGBW_getLastFreq(void)
 }
 
 /*
- * UGBW_Process: -3dB 扫频状态机
+ * UGBW_Process: -3dB 扫频状态机（纯计算，不产出文本）
  *
  * 返回 true  → -3dB 已找到
  * 返回 false → 扫频继续
  */
-bool UGBW_Process(const VMeasResult_t *r1, char *msgOut, int msgLen)
+bool UGBW_Process(const VMeasResult_t *r1, UGBWResult_t *result)
 {
-    bool found = false;
-
-    if (msgOut && msgLen > 0) msgOut[0] = '\0';
-
     uint32_t freq_cur = gUGBW_FreqTable[gUGBW_Idx];
     float fs_cur = (float)UGBW_TIMER_CLK_HZ / (float)(gUGBW_CurrLoad + 1);
     float fa_cur = UGBW_ComputeAlias((float)freq_cur, gUGBW_CurrLoad);
+
+    /* 公共字段 */
+    if (result) {
+        result->found       = false;
+        result->is_ref      = (gUGBW_Phase == UGBW_PHASE_REF);
+        result->error       = false;
+        result->not_reached = false;
+        result->sweep_idx   = gUGBW_Idx;
+        result->freq_hz     = freq_cur;
+        result->vpp_lsb     = r1->vpp;
+        result->fs_khz      = fs_cur / 1000.0f;
+        result->fa_khz      = fa_cur / 1000.0f;
+        result->load        = gUGBW_CurrLoad;
+        result->f_3db       = 0.0f;
+        result->gain_lo     = 0.0f;
+        result->gain_hi     = 0.0f;
+        result->freq_lo     = 0;
+        result->freq_hi     = 0;
+    }
 
     if (gUGBW_Phase == UGBW_PHASE_REF) {
         /* ---- 第0点: 记录 Vpp 参考 ---- */
@@ -222,77 +235,72 @@ bool UGBW_Process(const VMeasResult_t *r1, char *msgOut, int msgLen)
             gUGBW_Phase    = UGBW_PHASE_SWEEP;
             gUGBW_Idx      = 1;
 
-            if (msgOut) {
-                sprintf(msgOut,
-                    "## UGBW_REF: f=%luHz Vpp_ref=%.0fLSB fs=%.1fkHz alias=%.1fkHz\r\n",
-                    (unsigned long)freq_cur, (double)gUGBW_VppRef,
-                    (double)fs_cur / 1000.0, (double)fa_cur / 1000.0);
+            if (result) {
+                result->is_ref   = true;
+                result->vpp_ref  = gUGBW_VppRef;
+                result->gain_norm = 1.0f;
             }
         } else {
-            if (msgOut) {
-                sprintf(msgOut,
-                    "## UGBW_ERR: no signal at ref freq!\r\n");
+            if (result) {
+                result->error = true;
             }
         }
-    } else {  /* UGBW_PHASE_SWEEP */
-        float gain_norm;
-        if (r1->vpp > 0 && gUGBW_VppRef > 1.0f) {
-            gain_norm = (float)r1->vpp / gUGBW_VppRef;
-        } else {
-            gain_norm = gUGBW_PrevGain;
-        }
-
-        if (msgOut) {
-            sprintf(msgOut,
-                "UGBW#%2d f=%6luHz Vpp=%4uLSB g=%.4f fs=%.1fkHz a=%.1fkHz L=%lu\r\n",
-                gUGBW_Idx, (unsigned long)freq_cur,
-                (unsigned int)r1->vpp, (double)gain_norm,
-                (double)fs_cur / 1000.0, (double)fa_cur / 1000.0,
-                (unsigned long)gUGBW_CurrLoad);
-        }
-
-        /* 检测 -3dB 穿越: 增益从 >=0.707 跌到 <0.707 */
-        if (gain_norm < 0.707f && gUGBW_PrevGain >= 0.707f && gUGBW_Idx > 0) {
-            float f_ugbw;
-            if (gain_norm < gUGBW_PrevGain) {
-                float t = (0.707f - gUGBW_PrevGain) / (gain_norm - gUGBW_PrevGain);
-                f_ugbw = (float)gUGBW_PrevFreq
-                       + t * (float)(freq_cur - gUGBW_PrevFreq);
-            } else {
-                f_ugbw = (float)gUGBW_PrevFreq;
-            }
-
-            if (msgOut) {
-                int len = strlen(msgOut);
-                sprintf(msgOut + len,
-                    ">>> -3dB @ %.0f Hz | lo=%luHz(g=%.3f) hi=%luHz(g=%.3f) <<<\r\n",
-                    (double)f_ugbw,
-                    (unsigned long)gUGBW_PrevFreq, (double)gUGBW_PrevGain,
-                    (unsigned long)freq_cur, (double)gain_norm);
-            }
-
-            /* 保存结果, 重新开始扫频 */
-            gUGBWLastFreq = (uint32_t)f_ugbw;
-            gUGBW_Phase   = UGBW_PHASE_REF;
-            gUGBW_Idx     = 0;
-            found = true;
-        } else {
-            gUGBW_PrevGain = gain_norm;
-            gUGBW_PrevFreq = freq_cur;
-            gUGBW_Idx++;
-
-            if (gUGBW_Idx >= UGBW_N_POINTS) {
-                if (msgOut) {
-                    int len = strlen(msgOut);
-                    sprintf(msgOut + len,
-                        ">>> -3dB NOT REACHED (>2MHz), restart <<<\r\n");
-                }
-                gUGBWLastFreq = 0;
-                gUGBW_Phase   = UGBW_PHASE_REF;
-                gUGBW_Idx     = 0;
-            }
-        }
+        return false;
     }
 
-    return found;
+    /* UGBW_PHASE_SWEEP */
+    float gain_norm;
+    if (r1->vpp > 0 && gUGBW_VppRef > 1.0f) {
+        gain_norm = (float)r1->vpp / gUGBW_VppRef;
+    } else {
+        gain_norm = gUGBW_PrevGain;
+    }
+
+    if (result) {
+        result->vpp_ref   = gUGBW_VppRef;
+        result->gain_norm = gain_norm;
+    }
+
+    /* 检测 -3dB 穿越: 增益从 >=0.707 跌到 <0.707 */
+    if (gain_norm < 0.707f && gUGBW_PrevGain >= 0.707f && gUGBW_Idx > 0) {
+        float f_ugbw;
+        if (gain_norm < gUGBW_PrevGain) {
+            float t = (0.707f - gUGBW_PrevGain) / (gain_norm - gUGBW_PrevGain);
+            f_ugbw = (float)gUGBW_PrevFreq
+                   + t * (float)(freq_cur - gUGBW_PrevFreq);
+        } else {
+            f_ugbw = (float)gUGBW_PrevFreq;
+        }
+
+        if (result) {
+            result->found    = true;
+            result->f_3db    = f_ugbw;
+            result->gain_lo  = gUGBW_PrevGain;  /* 低频, >0.707 */
+            result->gain_hi  = gain_norm;        /* 高频, <0.707 */
+            result->freq_lo  = gUGBW_PrevFreq;
+            result->freq_hi  = freq_cur;
+        }
+
+        /* 保存结果, 重新开始扫频 */
+        gUGBWLastFreq = (uint32_t)f_ugbw;
+        gUGBW_Phase   = UGBW_PHASE_REF;
+        gUGBW_Idx     = 0;
+        return true;
+    }
+
+    gUGBW_PrevGain = gain_norm;
+    gUGBW_PrevFreq = freq_cur;
+    gUGBW_Idx++;
+
+    if (gUGBW_Idx >= UGBW_N_POINTS) {
+        if (result) {
+            result->not_reached = true;
+        }
+        gUGBWLastFreq = 0;
+        gUGBW_Phase   = UGBW_PHASE_REF;
+        gUGBW_Idx     = 0;
+        /* 注意: 此时返回 false, 因为没找到 -3dB */
+    }
+
+    return false;
 }

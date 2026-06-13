@@ -42,13 +42,13 @@
  *       // 等 DMA 完成, 拿到 bufCh0, sampleRate
  *       VMeasResult_t r0 = VMeas_measure(bufCh0, n, 3.3f, 12);
  *
- *       char msg[160];
  *       uint32_t sr0;
+ *       SlewRateResult_t sr_res;
  *       bool done = SlewRate_Process(bufCh0, n, &r0, sampleRate,
- *                                     &sr0, msg, sizeof(msg));
- *       if (msg[0]) UART_putString(msg);
+ *                                     &sr0, &sr_res);
+ *       // 用 sr_res 里的字段自行格式化输出到 UART / 串口屏
  *
- *       if (done) { // SR 已出结果, msg 里含最终值 }
+ *       if (done) { // SR 已出结果 }
  *
  *       SlewRate_prepNextPoint(SlewRate_getCurrIdx());
  *   }
@@ -61,6 +61,20 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "vmeas.h"
+
+/* ---- SR 扫频单次处理结果 ---- */
+typedef struct {
+    bool     round_done;      /* 本轮扫频是否完成          */
+    bool     is_final;        /* round_done 且含最终结果    */
+    int      sweep_idx;       /* 当前频点索引 (0~SR_N_POINTS-1) */
+    int      total_points;    /* 总扫频点数                */
+    uint32_t freq_hz;         /* 当前频点频率 (Hz)         */
+    uint32_t slope_x1000;     /* 当前点过零点斜率 ×1000    */
+    uint32_t sr_x100;         /* 当前点 SR ×100 (V/μs×100) */
+    uint32_t sr_max_x100;     /* 本轮当前最大 SR ×100      */
+    uint32_t sr_max_freq;     /* 最大 SR 对应频率 (Hz)     */
+    uint32_t sr_final_x100;   /* 最终结果 SR ×100          */
+} SlewRateResult_t;
 
 /* ---- 单次过零点斜率 ---- */
 
@@ -119,23 +133,22 @@ uint32_t SlewRate_getSampleRate(void);
 uint32_t SlewRate_getLastMaxSR(void);
 
 /*
- * SR 扫频状态机 — 处理当前频点, 扫完全表取最大 SR
+ * SR 扫频状态机 — 处理当前频点, 扫完全表取最大 SR（纯计算，不产出文本）
  *
- *   bufCh0     : ADC0 采样数据
+ *   bufCh0     : ADC 采样数据
  *   n          : 采样点数
  *   r0         : VMeas 测幅结果 (vdc 用于过零点检测)
  *   sampleRate : 实际采样率 (Hz)
  *   gSR0       : [out] 当前点 SR 值 (V/μs × 100)
- *   msgOut     : [out] UART 消息输出缓冲区, >= 160 字节
- *   msgLen     : 缓冲区大小
+ *   result     : [out] 详细结果 (含 per-point 和 final 数据)
  *
- *   返回 true  → 扫完一轮, 结果在 msgOut 中 (含最终 SR)
- *   返回 false → 扫频继续    (msgOut 含当前点信息)
+ *   返回 true  → 扫完一轮 (result->round_done=true, result->is_final=true)
+ *   返回 false → 扫频继续 (result->round_done=false)
  */
 bool SlewRate_Process(const uint16_t *bufCh0, int n,
                       const VMeasResult_t *r0,
                       uint32_t sampleRate,
                       volatile uint32_t *gSR0,
-                      char *msgOut, int msgLen);
+                      SlewRateResult_t *result);
 
 #endif /* SLEWRATE_H */
