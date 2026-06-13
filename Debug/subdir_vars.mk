@@ -16,6 +16,7 @@ D:/M0/mspm0_sdk_2_10_00_04/source/ti/devices/msp/m0p/startup_system_files/ticlan
 ../agc.c \
 ../slewrate.c \
 ../static_pwr.c \
+../tjcscreen.c \
 ../ugbw.c \
 ../vmeas.c 
 
@@ -35,6 +36,7 @@ C_DEPS += \
 ./agc.d \
 ./slewrate.d \
 ./static_pwr.d \
+./tjcscreen.d \
 ./ugbw.d \
 ./vmeas.d 
 
@@ -49,6 +51,7 @@ OBJS += \
 ./agc.o \
 ./slewrate.o \
 ./static_pwr.o \
+./tjcscreen.o \
 ./ugbw.o \
 ./vmeas.o 
 
@@ -65,6 +68,7 @@ OBJS__QUOTED += \
 "agc.o" \
 "slewrate.o" \
 "static_pwr.o" \
+"tjcscreen.o" \
 "ugbw.o" \
 "vmeas.o" 
 
@@ -81,6 +85,7 @@ C_DEPS__QUOTED += \
 "agc.d" \
 "slewrate.d" \
 "static_pwr.d" \
+"tjcscreen.d" \
 "ugbw.d" \
 "vmeas.d" 
 
@@ -96,6 +101,7 @@ C_SRCS__QUOTED += \
 "../agc.c" \
 "../slewrate.c" \
 "../static_pwr.c" \
+"../tjcscreen.c" \
 "../ugbw.c" \
 "../vmeas.c" 
 
